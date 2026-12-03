@@ -86,7 +86,7 @@ struct LibraryView: View {
     @State private var created: [URL: Date] = [:]
     /// The arrangement last worked out, and what it was worked out from.
     @State private var memo = ArrangementMemo()
-    /// Paper's pins: the pinned notes of the folder shown lead the page.
+    /// Paper's pins: the pinned notes of the folder shown lead its notes.
     @ObservedObject private var pinStore: PinStore
     /// False only for an offscreen snapshot, which cannot draw a scroll view.
     private let scrolls: Bool
@@ -307,12 +307,14 @@ struct LibraryView: View {
         // grid that arrives with it does not grow in, so the first note or
         // folder in an empty folder would just appear.
         VStack(alignment: .leading, spacing: 0) {
-            // The pinned notes of this folder, above everything else.
+            folderGrid(folders)
+            // The pinned notes of this folder, after its folders and
+            // above the rest of its notes.
             if let pinned = arranged.pinned {
                 noteGroup(pinned)
-                    .padding(.bottom, folders.isEmpty && groups.isEmpty ? 0 : 32)
+                    .padding(.top, folders.isEmpty ? 0 : 32)
+                    .padding(.bottom, groups.isEmpty ? 0 : 32)
             }
-            folderGrid(folders)
             noteGrids(groups)
                 .padding(.top, folders.isEmpty || groups.isEmpty ? 0 : 32)
         }
