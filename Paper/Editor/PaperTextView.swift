@@ -106,8 +106,37 @@ final class PaperTextView: NSTextView {
         _ newBottom: UnsafeMutablePointer<CGFloat>, top: CGFloat, bottom proposedBottom: CGFloat, limit: CGFloat
     ) {
         super.adjustPageHeightNew(newBottom, top: top, bottom: proposedBottom, limit: limit)
-        guard isPrintSurface, let y = pageBreak(between: top, and: newBottom.pointee) else { return }
-        newBottom.pointee = y
+        guard isPrintSurface else { return }
+        if let y = pageBreak(between: top, and: newBottom.pointee) {
+            newBottom.pointee = y
+        } else if Appearance.lineHeightMultiple < 1 {
+            // Lines set tighter than the face's own height hang their
+            // descenders below the line; the page takes them, since the
+            // next line's first stretch of that height is empty.
+            let overhang = NSLayoutManager().defaultLineHeight(for: Appearance.bodyFont()) * (1 - Appearance.lineHeightMultiple)
+            newBottom.pointee = min(newBottom.pointee + overhang.rounded(.up), proposedBottom)
+        }
+        // AppKit may ask again for a page; each foot is kept once, in order.
+        if let last = printPageFeet.last, top < last {
+            printPageFeet.removeAll { $0 > top }
+        }
+        printPageFeet.append(newBottom.pointee)
+    }
+
+    /// The foot of each printed page in the view, in page order, recorded
+    /// as AppKit paginates (it may not ask about the last page); for
+    /// finding the chapter a page belongs to.
+    private var printPageFeet: [CGFloat] = []
+
+    /// A style with `page.mirror` moves the text block toward the spine on
+    /// every page, right on an even page and left on an odd one, so the
+    /// outer margin is wider than the inner by the mirror's width.
+    override func locationOfPrintRect(_ rect: NSRect) -> NSPoint {
+        var point = super.locationOfPrintRect(rect)
+        guard isPrintSurface, let mirror = printPage?.mirror, mirror > 0,
+              let operation = NSPrintOperation.current else { return point }
+        point.x += (operation.currentPage % 2 == 0 ? 1 : -1) * CGFloat(mirror) / 2
+        return point
     }
 
     /// The PDF's title and the print job's name.
@@ -301,10 +330,20 @@ final class PaperTextView: NSTextView {
     /// from its lower left corner.
     override func drawPageBorder(with borderSize: NSSize) {
         super.drawPageBorder(with: borderSize)
-        guard isPrintSurface, printsPageNumbers, let operation = NSPrintOperation.current,
+        guard isPrintSurface, printsPageNumbers || printPage?.runningHead == true,
+              let operation = NSPrintOperation.current,
               let context = NSGraphicsContext.current else { return }
         let info = operation.printInfo
         let cg = context.cgContext
+        let index = operation.currentPage - 1
+        if printPage?.runningHead == true, index > 0, index - 1 < printPageFeet.count,
+           let chapter = runningChapter(
+               onPageFrom: printPageFeet[index - 1], to: index < printPageFeet.count ? printPageFeet[index] : .greatestFiniteMagnitude
+           ) {
+            drawRunningHead(chapter, page: operation.currentPage, info: info, in: cg)
+            return
+        }
+        guard printsPageNumbers else { return }
         let number = "\(operation.currentPage)" as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: Appearance.bodyFont(size: Appearance.bodySize * info.scalingFactor),
@@ -320,6 +359,80 @@ final class PaperTextView: NSTextView {
             at: NSPoint(x: (info.paperSize.width - size.width) / 2, y: (info.bottomMargin - size.height) / 2),
             withAttributes: attributes
         )
+        NSGraphicsContext.restoreGraphicsState()
+        cg.restoreGState()
+    }
+
+    /// The chapter a printed page belongs to: the text of the last level
+    /// 1 heading begun above it. Nil when a chapter begins on the page,
+    /// which carries no running head, or none has begun.
+    private func runningChapter(onPageFrom pageTop: CGFloat, to pageBottom: CGFloat) -> String? {
+        guard let layoutManager, let textContainer else { return nil }
+        let text = string as NSString
+        let origin = textContainerOrigin
+        var chapter: String?
+        var location = 0
+        while location < text.length {
+            let range = text.paragraphRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(range)
+            let line = text.substring(with: range)
+            guard line.hasPrefix("# ") else { continue }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let top = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).minY + origin.y
+            if top >= pageBottom { break }
+            if top >= pageTop { return nil }
+            chapter = line.dropFirst(2).replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "_", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return chapter
+    }
+
+    /// The running head in the sheet's top margin: the page number at the
+    /// outer edge, left on an even page and right on an odd one, and the
+    /// chapter in spaced small capitals beside it, as classicthesis sets
+    /// them.
+    private func drawRunningHead(_ chapter: String, page: Int, info: NSPrintInfo, in cg: CGContext) {
+        let size = Appearance.bodySize * info.scalingFactor
+        let tracking = max(printPage?.headingTracking ?? 0, 0.08)
+        let numberAttributes: [NSAttributedString.Key: Any] = [
+            .font: Appearance.bodyFont(size: size), .foregroundColor: Appearance.ink,
+        ]
+        let body = Appearance.bodyFont(size: size)
+        let title = NSMutableAttributedString()
+        if PrintStyle.Page.hasSmallCaps(body) {
+            title.append(NSAttributedString(string: chapter.lowercased(), attributes: [.font: PrintStyle.Page.smallCaps(body)]))
+        } else {
+            // Capitals drawn smaller stand in for the face's missing small
+            // capitals.
+            let small = NSFont(descriptor: body.fontDescriptor, size: size * 0.8) ?? body
+            for character in chapter {
+                let upper = String(character).uppercased()
+                title.append(NSAttributedString(string: upper, attributes: [.font: upper == String(character) ? body : small]))
+            }
+        }
+        let whole = NSRange(location: 0, length: title.length)
+        title.addAttributes([.foregroundColor: Appearance.ink, .kern: tracking * size], range: whole)
+        let number = "\(page)" as NSString
+        let numberSize = number.size(withAttributes: numberAttributes)
+        let titleSize = title.size()
+        let inset = (printHorizontalInset ?? 0) * info.scalingFactor
+        let shift = (page % 2 == 0 ? 1 : -1) * CGFloat(printPage?.mirror ?? 0) / 2
+        let left = info.leftMargin + inset + shift
+        let right = info.paperSize.width - info.rightMargin - inset + shift
+        let gap = size * 1.6
+        let baseline = info.paperSize.height - info.topMargin / 2 - numberSize.height / 2
+        cg.saveGState()
+        cg.concatenate(cg.ctm.inverted())
+        cg.resetClip()
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
+        if page % 2 == 0 {
+            number.draw(at: NSPoint(x: left, y: baseline), withAttributes: numberAttributes)
+            title.draw(at: NSPoint(x: left + numberSize.width + gap, y: baseline))
+        } else {
+            number.draw(at: NSPoint(x: right - numberSize.width, y: baseline), withAttributes: numberAttributes)
+            title.draw(at: NSPoint(x: right - numberSize.width - gap - titleSize.width, y: baseline))
+        }
         NSGraphicsContext.restoreGraphicsState()
         cg.restoreGState()
     }

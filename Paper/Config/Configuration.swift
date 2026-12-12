@@ -170,7 +170,7 @@ struct Configuration: Equatable, Sendable {
     }
 
     static let fontSizeRange: ClosedRange<Double> = 8...40
-    static let lineHeightRange: ClosedRange<Double> = 1...2.5
+    static let lineHeightRange: ClosedRange<Double> = 0.8...2.5
     static let paragraphSpacingRange: ClosedRange<Double> = 0...60
     static let measureRange: ClosedRange<Double> = 320...1200
     static let letterSpacingRange: ClosedRange<Double> = -1...3

@@ -41,7 +41,7 @@ struct PrintStyle: Equatable, Sendable {
     struct Page: Equatable, Sendable {
         enum Alignment: String, Sendable { case left, justified }
         enum HeadingAlignment: String, Sendable { case left, center }
-        enum HeadingCase: String, Sendable { case asTyped = "as-typed", upper }
+        enum HeadingCase: String, Sendable { case asTyped = "as-typed", upper, small }
 
         /// `text.align`: prose paragraphs ragged right or justified.
         var alignment: Alignment = .left
@@ -60,6 +60,27 @@ struct PrintStyle: Equatable, Sendable {
         /// `heading.tracking`, in ems of each heading's size: space added
         /// between its letters.
         var headingTracking: Double = 0
+        /// `heading.N.case`, for headings of level N (1–6) alone: over
+        /// `heading.case` for that level. `small` sets the letters in
+        /// small capitals, capitals and lower case alike.
+        var levelCase: [Int: HeadingCase] = [:]
+        /// `heading.N.style`: `italic` sets headings of level N in the
+        /// body face's italic, `roman` upright.
+        var levelItalic: [Int: Bool] = [:]
+        /// `heading.N.tracking`: `heading.tracking` for level N alone.
+        var levelTracking: [Int: Double] = [:]
+        /// `page.head`: a running head in the top margin, as a thesis or
+        /// book sets it: the page number at the outer edge and the
+        /// chapter (the last level 1 heading begun) in spaced small
+        /// capitals beside it. Not on the first page nor on a page where a
+        /// chapter begins; those keep a centered number at the foot when
+        /// `page.numbers` is on.
+        var runningHead = false
+        /// `page.mirror`, in points: how much wider each page's outer
+        /// margin is than its inner one, the text block moving toward the
+        /// spine, left on odd pages and right on even ones, as a bound
+        /// book's pages alternate. 0 centers every page.
+        var mirror: Double = 0
         /// `page.numbers`: the page number centered at the foot of every
         /// page.
         var pageNumbers = false
@@ -130,12 +151,27 @@ struct PrintStyle: Equatable, Sendable {
                     page.headingTracking = number(value, in: headingTrackingRange) ?? page.headingTracking
                 case "page.numbers":
                     page.pageNumbers = flag(value) ?? page.pageNumbers
+                case "page.mirror":
+                    page.mirror = number(value, in: 0...144) ?? page.mirror
+                case "page.head":
+                    page.runningHead = flag(value) ?? page.runningHead
                 case "page.size":
                     page.pageSize = pageSize(value) ?? page.pageSize
                 case "print.wear":
                     page.wear = number(value, in: PrintWear.strengthRange) ?? page.wear
                 default:
-                    break
+                    let parts = key.split(separator: ".")
+                    guard parts.count == 3, parts[0] == "heading", let level = Int(parts[1]), (1...6).contains(level) else { break }
+                    switch parts[2] {
+                    case "case":
+                        if let kind = HeadingCase(rawValue: value) { page.levelCase[level] = kind }
+                    case "tracking":
+                        if let tracking = number(value, in: headingTrackingRange) { page.levelTracking[level] = tracking }
+                    case "style":
+                        if value == "italic" { page.levelItalic[level] = true } else if value == "roman" { page.levelItalic[level] = false }
+                    default:
+                        break
+                    }
                 }
             }
             return page
@@ -202,6 +238,8 @@ extension PrintStyle.Page {
         var text = self
         text.pageSize = nil
         text.wear = 0
+        text.runningHead = false
+        text.mirror = 0
         return text == PrintStyle.Page()
     }
 
@@ -261,13 +299,18 @@ extension PrintStyle.Page {
     }
 
     private func applyHeading(_ line: NSRange, in storage: NSTextStorage) {
+        let text = storage.string as NSString
+        var level = 0
+        while level < line.length, text.character(at: line.location + level) == 0x23 { level += 1 }
+        let headingCase = levelCase[level] ?? self.headingCase
+        let italic = levelItalic[level] ?? false
+        let headingTracking = levelTracking[level] ?? self.headingTracking
         if headingAlignment == .center {
             let style = Self.mutableStyle(at: line.location, in: storage)
             style.alignment = .center
             storage.addAttribute(.paragraphStyle, value: style, range: line)
         }
-        guard headingCase == .upper || headingTracking != 0 else { return }
-        let text = storage.string as NSString
+        guard headingCase != .asTyped || headingTracking != 0 || italic else { return }
         var end = NSMaxRange(line)
         while end > line.location, [0x0A, 0x0D].contains(text.character(at: end - 1)) { end -= 1 }
         // The visible characters: not the concealed marker, not a link's
@@ -278,6 +321,32 @@ extension PrintStyle.Page {
         }
         guard let last = visible.last else { return }
         for range in visible {
+            #if os(macOS)
+            if italic || headingCase == .small {
+                storage.enumerateAttribute(.font, in: range) { value, run, _ in
+                    guard var font = value as? NSFont else { return }
+                    if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+                    if headingCase == .small, Self.hasSmallCaps(font) { font = Self.smallCaps(font) }
+                    storage.addAttribute(.font, value: font, range: run)
+                }
+                if headingCase == .small, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont,
+                   !Self.hasSmallCaps(font) {
+                    // A face without small capitals: capitals drawn smaller
+                    // stand in for its lower case, and its capitals keep
+                    // their size, as small caps set them.
+                    let small = NSFont(descriptor: font.fontDescriptor, size: font.pointSize * 0.8) ?? font
+                    storage.addAttribute(.ligature, value: 0, range: range)
+                    for location in range.location..<NSMaxRange(range) {
+                        let character = text.substring(with: NSRange(location: location, length: 1))
+                        let upper = character.uppercased()
+                        guard upper != character, upper.utf16.count == 1 else { continue }
+                        let one = NSRange(location: location, length: 1)
+                        storage.addAttribute(.glyphSubstitute, value: upper, range: one)
+                        storage.addAttribute(.font, value: small, range: one)
+                    }
+                }
+            }
+            #endif
             if headingTracking != 0, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont {
                 storage.addAttribute(.kern, value: CGFloat(headingTracking) * font.pointSize, range: range)
             }
@@ -298,6 +367,29 @@ extension PrintStyle.Page {
             storage.addAttribute(.kern, value: 0, range: NSRange(location: NSMaxRange(last) - 1, length: 1))
         }
     }
+
+    #if os(macOS)
+    /// Whether the face draws lower case as small capitals.
+    static func hasSmallCaps(_ font: NSFont) -> Bool {
+        guard let features = CTFontCopyFeatures(font as CTFont) as? [[String: Any]] else { return false }
+        return features.contains { feature in
+            (feature[kCTFontFeatureTypeIdentifierKey as String] as? Int) == kLowerCaseType
+                && ((feature[kCTFontFeatureTypeSelectorsKey as String] as? [[String: Any]]) ?? []).contains {
+                    ($0[kCTFontFeatureSelectorIdentifierKey as String] as? Int) == kLowerCaseSmallCapsSelector
+                }
+        }
+    }
+
+    /// `font` with every letter in small capitals, when the face has them.
+    static func smallCaps(_ font: NSFont) -> NSFont {
+        let features: [[NSFontDescriptor.FeatureKey: Int]] = [
+            [.typeIdentifier: kLowerCaseType, .selectorIdentifier: kLowerCaseSmallCapsSelector],
+            [.typeIdentifier: kUpperCaseType, .selectorIdentifier: kUpperCaseSmallCapsSelector],
+        ]
+        let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: features])
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
+    }
+    #endif
 
     /// A blank line between two prose paragraphs takes no height.
     private static func closeUp(_ line: NSRange, in storage: NSTextStorage) {
