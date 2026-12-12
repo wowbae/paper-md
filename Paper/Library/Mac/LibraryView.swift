@@ -686,6 +686,9 @@ struct LibraryView: View {
         } else {
             if selection != [url] { selection = [url] }
             pickAnchor = url
+            // A picture shows in Quick Look on the first click, as Andrew
+            // asked; a second click still opens it in its own app.
+            if LibraryKind.of(url) == .image { preview(url) }
         }
     }
 
