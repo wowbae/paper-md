@@ -1197,10 +1197,40 @@ struct LibraryView: View {
         let urls = NSPasteboard.general.readObjects(
             forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
         ) as? [URL] ?? []
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else { pasteImages(); return }
         let folder = folder
         Task {
             await Task.detached { LibraryDrag.copy(urls, into: folder) }.value
+            await reload()
+        }
+    }
+
+    /// A picture on the clipboard with no file behind it, a screenshot or
+    /// one copied from a page, saved into the folder shown as a PNG,
+    /// numbered when the name is taken.
+    private func pasteImages() {
+        let images = NSPasteboard.general.readObjects(forClasses: [NSImage.self]) as? [NSImage] ?? []
+        guard !images.isEmpty else { return }
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let base = "Pasted Image " + stamp.string(from: Date())
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        var files: [URL] = []
+        for (index, image) in images.enumerated() {
+            guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) else { continue }
+            let name = images.count == 1 ? base : "\(base) \(index + 1)"
+            let file = staging.appendingPathComponent(name).appendingPathExtension("png")
+            if (try? png.write(to: file)) != nil { files.append(file) }
+        }
+        guard !files.isEmpty else { return }
+        let folder = folder
+        Task {
+            await Task.detached {
+                _ = LibraryDrag.copy(files, into: folder)
+                try? FileManager.default.removeItem(at: staging)
+            }.value
             await reload()
         }
     }
