@@ -13,6 +13,12 @@ final class LibraryRoot: ObservableObject {
     @Published private(set) var url: URL
 
     private init() {
+        #if os(iOS)
+        if let repo = Repository.active, (try? repo.validateRoot()) != nil {
+            url = repo.root
+            return
+        }
+        #endif
         url = Self.restore() ?? URL.documentsDirectory
     }
 
@@ -21,7 +27,7 @@ final class LibraryRoot: ObservableObject {
     /// Adopts a folder picked in Files and remembers it.
     func choose(_ folder: URL) {
         guard folder.startAccessingSecurityScopedResource() else { return }
-        if !isDefault { url.stopAccessingSecurityScopedResource() }
+        releaseRoot()
         if let bookmark = try? folder.bookmarkData() {
             UserDefaults.standard.set(bookmark, forKey: Self.bookmarkKey)
         }
@@ -29,10 +35,30 @@ final class LibraryRoot: ObservableObject {
     }
 
     func reset() {
-        if !isDefault { url.stopAccessingSecurityScopedResource() }
+        releaseRoot()
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         url = URL.documentsDirectory
     }
+
+    private func releaseRoot() {
+        #if os(iOS)
+        if Repository.active != nil {
+            UserDefaults.standard.removeObject(forKey: "git.active")
+            return
+        }
+        #endif
+        if !isDefault { url.stopAccessingSecurityScopedResource() }
+    }
+
+    #if os(iOS)
+    func open(_ repository: Repository) throws {
+        try repository.validateRoot()
+        releaseRoot()
+        UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
+        UserDefaults.standard.set(repository.id.uuidString, forKey: "git.active")
+        url = repository.root
+    }
+    #endif
 
     private static func restore() -> URL? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }

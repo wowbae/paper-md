@@ -1,6 +1,8 @@
 name: Paper
 
 options:
+  # Xcode resolves every package even when only the Mac scheme is built.
+  preGenCommand: 'test -f PaperGit/CLibgit2.xcframework/Info.plist || ./PaperGit/build-libgit2.sh'
   bundleIdPrefix: org.humanitas
   deploymentTarget:
     macOS: "15.0"
@@ -8,6 +10,8 @@ options:
   groupSortPosition: top
 
 packages:
+  PaperGit:
+    path: PaperGit
   # Pinned exactly: 1.7.3 is the last release before the tokenizing
   # typesetter, which drops the spacing between atoms (#80).
   SwiftMath:
@@ -19,7 +23,7 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: true
-    MARKETING_VERSION: 0.9.6
+    MARKETING_VERSION: 0.10.0
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_VERSION: 6.0
 
@@ -120,6 +124,7 @@ targets:
       - Paper/Export/PrintStyle.swift
     dependencies:
       - package: SwiftMath
+      - package: PaperGit
     configFiles:
       Debug: PaperMobile/Signing.xcconfig
       Release: PaperMobile/Signing.xcconfig

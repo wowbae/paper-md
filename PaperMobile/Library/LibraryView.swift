@@ -59,6 +59,10 @@ struct FolderView: View {
     var home: () -> Void = {}
     @ObservedObject private var root = LibraryRoot.shared
     @State private var listing = FolderListing()
+    @State private var connecting = false
+    @State private var syncing: LibraryRepository?
+    @State private var discovered: LibraryRepository?
+    @State private var connectionError: String?
     @State private var choosingRoot = false
     @State private var query = ""
     /// Notes under this folder matching `query`; nil until a search ran.
@@ -158,11 +162,16 @@ struct FolderView: View {
         .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { root.choose(url) }
         }
-        .task(id: folder) { await reload() }
+        .sheet(isPresented: $connecting) { ConnectRepositoryView() }
+        .sheet(item: $syncing, onDismiss: { Task { await reload(discoverGit: true) } }) { RepositorySyncView(repository: $0) }
+        .alert("Cannot Open Repository", isPresented: Binding(
+            get: { connectionError != nil }, set: { if !$0 { connectionError = nil } }
+        )) { Button("OK") { connectionError = nil } } message: { Text(connectionError ?? "") }
+        .task(id: folder) { await reload(discoverGit: true) }
         .task(id: query) { await search() }
-        .refreshable { await reload() }
+        .refreshable { await reload(discoverGit: true) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await reload() } }
+            if phase == .active { Task { await reload(discoverGit: true) } }
         }
         .onAppear { Task { await reload() } }
         // A note's last save lands as the library reappears; reload after it.
@@ -269,22 +278,35 @@ struct FolderView: View {
     /// settings instead.
     @ViewBuilder private var brand: some View {
         if isRoot {
+            let active = discovered
             Menu {
+                if let active {
+                    Button("Sync & History", systemImage: "arrow.triangle.2.circlepath") { syncing = active }
+                }
+                Button("Connect Repository…", systemImage: "point.3.connected.trianglepath.dotted") { connecting = true }
+                ForEach(Repository.saved) { repo in
+                    Button {
+                        do { try root.open(repo) } catch { connectionError = repositoryMessage(error) }
+                    } label: {
+                        Label(repo.title, systemImage: repo.root == folder ? "checkmark" : "folder")
+                    }
+                }
+                Divider()
                 Button("Choose Root Folder…", systemImage: "folder") { choosingRoot = true }
                 if !root.isDefault {
                     Button("Use Paper's Folder", systemImage: "arrow.uturn.backward") { root.reset() }
                 }
             } label: {
-                brandLabel
+                brandLabel(title: active?.title)
             }
-            .accessibilityLabel("Paper")
+            .accessibilityLabel(active.map { "Paper, \($0.title)" } ?? "Paper")
         } else {
-            Button(action: home) { brandLabel }
+            Button(action: home) { brandLabel(title: folder.lastPathComponent) }
                 .accessibilityLabel("Paper, \(folder.lastPathComponent)")
         }
     }
 
-    private var brandLabel: some View {
+    private func brandLabel(title: String?) -> some View {
         Group {
             HStack(spacing: 8) {
                 Image("Enso")
@@ -296,7 +318,9 @@ struct FolderView: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(LibraryPalette.secondaryLabel)
-                    Text(folder.lastPathComponent)
+                }
+                if let title {
+                    Text(title)
                         .font(.system(size: 15, weight: .medium))
                         .lineLimit(1)
                 }
@@ -374,8 +398,13 @@ struct FolderView: View {
 
     /// `animated` after the library's own changes (delete, move, rename, a
     /// new folder); refreshes from elsewhere land without animation.
-    private func reload(animated: Bool = false) async {
+    private func reload(animated: Bool = false, discoverGit: Bool = false) async {
         let folder = folder
+        if isRoot && discoverGit {
+            let repo = await LibraryRepository.discover(in: folder, connection: Repository.active)
+            guard !Task.isCancelled, folder == root.url else { return }
+            discovered = repo
+        }
         let isDefault = isRoot && root.isDefault
         let loaded = await Task.detached { FolderListing.load(folder, isDefaultRoot: isDefault) }.value
         if animated {
@@ -544,7 +573,7 @@ struct FolderCard: View {
     /// The card is sized by the shape, so its edges meet the grid's like a
     /// note card's, and the artwork overhangs it by the shadow's margin.
     static let canvas = CGSize(width: 312.054, height: 226.45)
-    static let shape = CGRect(x: 10.5, y: 4.5, width: 291.054, height: 205.45)
+    nonisolated static let shape = CGRect(x: 10.5, y: 4.5, width: 291.054, height: 205.45)
 
     var body: some View {
         // The shadow is the grid's, cast by `FolderCard.shadow` outside the

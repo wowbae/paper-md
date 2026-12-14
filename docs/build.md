@@ -1,6 +1,6 @@
 # Build Paper
 
-Paper uses [XcodeGen](https://github.com/yonaskolb/XcodeGen); the project file is generated from `project.yml`.
+Paper uses [XcodeGen](https://github.com/yonaskolb/XcodeGen); the project file is generated from `project.yml`. Install CMake and use a recent XcodeGen with pre-generation command support (tested with 2.45.3). On the first run, XcodeGen calls [the libgit2 build script](../PaperGit/build-libgit2.sh) to download a checksum-pinned source archive and build the local arm64 XCFramework on Apple Silicon. Xcode resolves this dependency for both schemes. Run the script again after changing the libgit2 version.
 
 ```bash
 xcodegen generate
@@ -26,6 +26,10 @@ xcodebuild -project Paper.xcodeproj -scheme Paper \
 Outputs are written into that directory. `PAPER_PROBE_DOC=/absolute/path/to/file.md` alongside it exports that document as `pdf-probe-doc.pdf` with a PNG per page. The `render-readme.png` probe renders a built-in demo, not the current README screenshot. The published screenshot is `docs/assets/paper.png`, with an identical copy at `landing/paper.png`; keep both copies in sync when replacing it.
 
 ## iOS
+
+Open the enso menu and choose **Connect Repository** for a new HTTPS clone or **Choose Root Folder** for an existing checkout. Paper discovers the nearest readable Git directory. Files providers may hide it. Tap **Sync & History** at the library root to review changes. Sync affects the whole checkout and pushes pending commits. Divergent histories require resolution in a Git client. Use a disposable repository when testing writes.
+
+Run `cd PaperGit && swift test` in a subshell after generating the project. Set `PAPER_GIT_NETWORK_TESTS=1` for the public GitHub and GitLab tests. For the mobile test command below, use `TEST_RUNNER_PAPER_GIT_NETWORK_TESTS=1` to include the public clone test.
 
 `PaperMobile` is Paper for iPhone and iPad, built for installing directly on a device rather than for release. It shares the Mac's engine; see [ADR-006](decisions/006-ios-target.md).
 
