@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// The pages come out as pictures, so a worn PDF has no text to select or
 /// search and no links, and is far larger than the clean one.
 enum PrintWear {
-    static let strengthRange: ClosedRange<Double> = 0...1
+    static let strengthRange = PrintStyle.wearRange
 
     /// Pixels to a point: 288 dpi.
     private static let scale: CGFloat = 4

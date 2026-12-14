@@ -641,6 +641,9 @@ final class PaperLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     /// each line, as tall as the text's own glyphs, not the full line
     /// height. False when `color` is not a highlight's.
     private func drawHighlightBand(forCharacterRange charRange: NSRange, color: NSColor) -> Bool {
+        #if !os(macOS)
+        return false
+        #else
         guard HighlightColor.isTint(color), let storage = textStorage, charRange.location < storage.length else { return false }
         let set = storage.attribute(.font, at: charRange.location, effectiveRange: nil) as? NSFont
         let height: CGFloat = set.map { $0.ascender - $0.descender + 2 } ?? MainActor.assumeIsolated {
@@ -658,6 +661,7 @@ final class PaperLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             ).fill()
         }
         return true
+        #endif
     }
 
     // MARK: - Margin decorations

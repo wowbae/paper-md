@@ -108,7 +108,9 @@ enum Outline {
         }
         title = replace(MarkdownSyntaxStyler.strikethroughPattern, in: title, with: "$1")
         title = replace(MarkdownSyntaxStyler.underlinePattern, in: title, with: "$1")
+        #if os(macOS)
         title = replace(Highlight.equalsPattern, in: title, with: "$1")
+        #endif
         title = replace(tagPattern, in: title, with: "")
 
         for (index, span) in spans.enumerated() {

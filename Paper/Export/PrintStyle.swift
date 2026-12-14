@@ -14,6 +14,9 @@ import UIKit
 /// alignment, hyphenation, paragraph indents, heading treatment, and page
 /// numbers. A file named like a built-in replaces it, as theme files do.
 struct PrintStyle: Equatable, Sendable {
+    /// Accepted print wear strengths, shared with `PrintWear` (macOS only).
+    static let wearRange: ClosedRange<Double> = 0...1
+
     /// The canonical name: trimmed and lowercased.
     let name: String
     /// The style's lines, applied over the config by `configuration(over:)`.
@@ -158,7 +161,7 @@ struct PrintStyle: Equatable, Sendable {
                 case "page.size":
                     page.pageSize = pageSize(value) ?? page.pageSize
                 case "print.wear":
-                    page.wear = number(value, in: PrintWear.strengthRange) ?? page.wear
+                    page.wear = number(value, in: PrintStyle.wearRange) ?? page.wear
                 default:
                     let parts = key.split(separator: ".")
                     guard parts.count == 3, parts[0] == "heading", let level = Int(parts[1]), (1...6).contains(level) else { break }

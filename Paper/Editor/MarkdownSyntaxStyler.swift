@@ -1094,11 +1094,13 @@ final class MarkdownSyntaxStyler {
         source: String,
         range: NSRange
     ) {
+        #if os(macOS)
         for span in Highlight.spans(in: source, range: range) {
             guard !Self.isCode(at: span.range.location, in: storage), !Self.isCode(at: span.content.location, in: storage) else { continue }
             storage.addAttribute(.backgroundColor, value: span.color.tint, range: span.content)
             dimDelimiters(around: span.content, in: span.range, storage: storage)
         }
+        #endif
     }
 
     private func applyLinks(
@@ -1233,7 +1235,9 @@ final class MarkdownSyntaxStyler {
             for key in carried {
                 if let value = attributes[key] { kept[key] = value }
             }
+            #if os(macOS)
             if let tint = attributes[.backgroundColor] as? NSColor, HighlightColor.isTint(tint) { kept[.backgroundColor] = tint }
+            #endif
             if header, let font = kept[.font] as? NSFont, font != codeFont {
                 let traits = font.fontDescriptor.symbolicTraits
                 if !traits.contains(.bold) {
