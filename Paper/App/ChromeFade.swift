@@ -9,6 +9,9 @@ import Foundation
 final class ChromeFade: ObservableObject {
     /// Seconds of stillness before the chrome fades.
     static let hideDelay: TimeInterval = 2
+    /// Fade length shared by the knob and the file-name badge, so they
+    /// start and finish together. Ease-in-out on both sides.
+    static let fadeDuration: TimeInterval = 0.22
 
     @Published private(set) var isVisible = true
 

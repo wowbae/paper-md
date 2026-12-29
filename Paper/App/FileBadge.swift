@@ -15,16 +15,16 @@ struct FileBadge: View {
     @ObservedObject private var store = ConfigurationStore.shared
     @State private var zoneHovering = false
     @State private var pillHovering = false
-    @State private var visible = false
-    @State private var settle: Task<Void, Never>?
     /// Hover currently holding the shared clock, so enter/exit stay paired.
     @State private var hoverHeld = false
 
     /// The zone (SwiftUI) and the pill (AppKit) report hover separately,
     /// and the pointer crossing from one to the other can report the exit
-    /// after the entry; either keeps the pill up, and a short grace before
-    /// hiding rides over the gap.
+    /// after the entry; either keeps the pill up.
     private var hovering: Bool { zoneHovering || pillHovering }
+    /// Driven only by the shared clock, plus a local hover so the pill
+    /// stays if the pointer is on it. No second delay: the 150 ms grace
+    /// that used to sit here made the badge outlive the knob.
     private var wanted: Bool { chromeFade.isVisible || hovering }
 
     /// What the pill says: the file's name, or `Untitled` before a save.
@@ -46,21 +46,9 @@ struct FileBadge: View {
                 .overlay(MenuAnchor(fileURL: fileURL, hovering: $pillHovering))
                 .padding(.top, 14)
                 .padding(.leading, 96)
-                .opacity(visible ? 1 : 0)
-                .allowsHitTesting(visible)
-                .animation(.easeInOut(duration: 0.18), value: visible)
-        }
-        .onChange(of: wanted, initial: true) { _, wanted in
-            settle?.cancel()
-            if wanted {
-                visible = true
-            } else {
-                settle = Task {
-                    try? await Task.sleep(for: .milliseconds(150))
-                    guard !Task.isCancelled else { return }
-                    visible = false
-                }
-            }
+                .opacity(wanted ? 1 : 0)
+                .allowsHitTesting(wanted)
+                .animation(.easeInOut(duration: ChromeFade.fadeDuration), value: wanted)
         }
         .onChange(of: hovering) { _, hovering in
             if hovering, !hoverHeld {

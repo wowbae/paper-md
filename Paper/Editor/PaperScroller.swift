@@ -142,10 +142,11 @@ final class PaperScrollerFade: NSObject {
     }
 
     /// Follow whichever clock the scroll view now names. SwiftUI can
-    /// hand the shared one over after the first `apply`.
+    /// hand the shared one over after the first `apply`. Apply on the
+    /// same turn as the badge: hopping through `DispatchQueue.main`
+    /// delayed the knob by a run-loop pass.
     func bindChrome() {
         chromeSink = chrome.$isVisible
-            .receive(on: DispatchQueue.main)
             .sink { [weak self] visible in
                 MainActor.assumeIsolated { self?.applyVisibility(visible) }
             }
@@ -229,7 +230,8 @@ final class PaperScrollerFade: NSObject {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.22
+            context.duration = ChromeFade.fadeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             scroller.animator().alphaValue = 0
         }
     }
