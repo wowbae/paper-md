@@ -35,9 +35,9 @@ In the file a highlight is HTML's `<mark>`: `<mark>text</mark>` for yellow, and 
 
 ## The window
 
-The window has no title bar. Rest the pointer in the top-left corner and a pill shows the file's name, with the full path as its tooltip; click it to copy the path or the name, or to show the file in Finder.
+The window has no title bar. The file-name pill in the top-left corner shows when the window opens and while the page scrolls, then fades out with the scroller; rest the pointer in that corner to bring it back. The full path is its tooltip; click it to copy the path or the name, or to show the file in Finder.
 
-The scroller is a thin overlay knob: it shows when the window opens and while the page scrolls, then fades out. Rest the pointer near the right edge to bring it back and drag it. Moving or resizing a window is remembered for that file, including after a relaunch.
+The scroller is a thin overlay knob on the same clock: it shows when the window opens and while the page scrolls, then fades out. Rest the pointer near the right edge to bring it back and drag it. Moving or resizing a window is remembered for that file, including after a relaunch.
 
 `window.width` and `window.height` in the config file still set the size of a window whose file has no saved frame.
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The scroller is a thin overlay knob in the theme's ink, with no track. It floats over the page and does not take a column of width. It shows when a window opens, while the page scrolls, and while the pointer rests near the right edge; two seconds after the last of those it fades out. A mouse or a trackpad no longer brings back the wide bar.
+- The scroller is a thin overlay knob in the theme's ink, with no track. It floats over the page and does not take a column of width. It shows when a window opens, while the page scrolls, and while the pointer rests near the right edge; two seconds after the last of those it fades out. The file-name pill in the top-left corner follows the same clock, and still comes back while the pointer rests in that corner. A mouse or a trackpad no longer brings back the wide bar.
 - A document window remembers its place and size by the file it shows, including after a relaunch. A frame that would open off every attached screen is moved onto one that is still there. A file with no saved frame still cascades from the front window. Tabs, full screen, and the frames the system restores at launch are unchanged. The caret and the scroll position in the text are not saved.
 - Pushing any branch of this fork builds an unsigned Paper.app on a macOS runner and uploads `Paper-unsigned.dmg` as a workflow artifact. No signing secrets are required.
 

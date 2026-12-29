@@ -2,26 +2,30 @@ import AppKit
 import SwiftUI
 
 /// The file name in the window's top-left corner, the zoom badge's
-/// mirror. Nothing at rest: it shows for a moment when the document
-/// opens or its file changes, and comes back while the pointer rests in
-/// that corner. The full path is the tooltip; a click opens a menu that
+/// mirror. It follows the overlay scroller: up when the window opens and
+/// while the page scrolls, then gone two seconds after stillness. The
+/// pointer in that corner still brings it back, so the menu stays
+/// reachable. The full path is the tooltip; a click opens a menu that
 /// copies the path or the name, or shows the file in Finder.
 struct FileBadge: View {
     let fileURL: URL?
+    /// The same clock the overlay scroller uses.
+    @ObservedObject var chromeFade: ChromeFade
     /// Observed so the pill follows theme changes.
     @ObservedObject private var store = ConfigurationStore.shared
-    @State private var flashed = false
     @State private var zoneHovering = false
     @State private var pillHovering = false
     @State private var visible = false
-    @State private var hide: Task<Void, Never>?
     @State private var settle: Task<Void, Never>?
+    /// Hover currently holding the shared clock, so enter/exit stay paired.
+    @State private var hoverHeld = false
 
     /// The zone (SwiftUI) and the pill (AppKit) report hover separately,
     /// and the pointer crossing from one to the other can report the exit
     /// after the entry; either keeps the pill up, and a short grace before
     /// hiding rides over the gap.
-    private var wanted: Bool { flashed || zoneHovering || pillHovering }
+    private var hovering: Bool { zoneHovering || pillHovering }
+    private var wanted: Bool { chromeFade.isVisible || hovering }
 
     /// What the pill says: the file's name, or `Untitled` before a save.
     nonisolated static func title(for url: URL?) -> String {
@@ -58,17 +62,22 @@ struct FileBadge: View {
                 }
             }
         }
-        .onChange(of: fileURL) { _, _ in flash() }
-        .onAppear { if fileURL != nil { flash() } }
-    }
-
-    private func flash() {
-        hide?.cancel()
-        flashed = true
-        hide = Task {
-            try? await Task.sleep(for: .seconds(1.4))
-            guard !Task.isCancelled else { return }
-            flashed = false
+        .onChange(of: hovering) { _, hovering in
+            if hovering, !hoverHeld {
+                hoverHeld = true
+                chromeFade.hold()
+            } else if !hovering, hoverHeld {
+                hoverHeld = false
+                chromeFade.release()
+            }
+        }
+        .onChange(of: fileURL) { _, _ in chromeFade.reveal() }
+        .onAppear { chromeFade.reveal() }
+        .onDisappear {
+            if hoverHeld {
+                hoverHeld = false
+                chromeFade.release()
+            }
         }
     }
 }

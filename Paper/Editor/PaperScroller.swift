@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ObjectiveC
 
 /// Overlay knob: a thin capsule in the theme's ink, no track. Overlay so
@@ -83,23 +84,28 @@ final class PaperScroller: NSScroller {
     }
 }
 
-/// Shows the overlay knob, then fades it two seconds after the last
-/// scroll or hover. One instance per scroll view, held by association so
-/// a SwiftUI library scroll view can wear it without a subclass.
+/// Shows the overlay knob from the shared `ChromeFade` clock. One
+/// instance per scroll view, held by association so a SwiftUI library
+/// scroll view can wear it without a subclass. A document window passes
+/// its clock in so the file-name badge hides with the knob; the library
+/// has no badge and keeps a clock of its own.
 @MainActor
 final class PaperScrollerFade: NSObject {
     private weak var scrollView: NSScrollView?
-    private var hideWork: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
     private var tracking: NSTrackingArea?
     private var isHovering = false
-    private var isFaded = false
+    /// Library (and tests): a clock owned here. The editor uses the
+    /// window's shared one.
+    private let ownedChrome = ChromeFade()
+    private var chromeSink: AnyCancellable?
 
     private static var associationKey: UInt8 = 0
 
     static func attach(to scrollView: NSScrollView) {
-        if fade(for: scrollView) != nil {
-            fade(for: scrollView)?.refreshTracking()
+        if let existing = fade(for: scrollView) {
+            existing.bindChrome()
+            existing.refreshTracking()
             return
         }
         let fade = PaperScrollerFade(scrollView: scrollView)
@@ -120,16 +126,29 @@ final class PaperScrollerFade: NSObject {
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
-        hideWork?.cancel()
+    }
+
+    private var chrome: ChromeFade {
+        (scrollView as? PaperScrollView)?.chromeFade ?? ownedChrome
     }
 
     private func start() {
-        guard let scrollView else { return }
-        scrollView.verticalScroller?.alphaValue = 1
-        isFaded = false
+        guard scrollView != nil else { return }
         observe()
+        bindChrome()
         refreshTracking()
-        scheduleHide()
+        reveal()
+    }
+
+    /// Follow whichever clock the scroll view now names. SwiftUI can
+    /// hand the shared one over after the first `apply`.
+    func bindChrome() {
+        chromeSink = chrome.$isVisible
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] visible in
+                MainActor.assumeIsolated { self?.applyVisibility(visible) }
+            }
+        applyVisibility(chrome.isVisible)
     }
 
     private func observe() {
@@ -180,43 +199,34 @@ final class PaperScrollerFade: NSObject {
     }
 
     @objc func mouseEntered(with event: NSEvent) {
+        guard !isHovering else { return }
         isHovering = true
-        reveal()
+        chrome.hold()
     }
 
     @objc func mouseExited(with event: NSEvent) {
+        guard isHovering else { return }
         isHovering = false
-        scheduleHide()
+        chrome.release()
     }
 
     /// Scroll, open, or hover: show the knob at once and start the wait.
     func reveal() {
-        hideWork?.cancel()
+        chrome.reveal()
+        applyVisibility(true)
+    }
+
+    private func applyVisibility(_ visible: Bool) {
         guard let scroller = scrollView?.verticalScroller else { return }
-        if isFaded || scroller.alphaValue < 1 {
+        if visible {
             scroller.alphaValue = 1
-            isFaded = false
-        }
-        if !isHovering { scheduleHide() }
-    }
-
-    private func scheduleHide() {
-        hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.fadeOut()
-        }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + PaperScroller.hideDelay, execute: work)
-    }
-
-    private func fadeOut() {
-        guard !isHovering, let scroller = scrollView?.verticalScroller else { return }
-        // A drag of the knob holds it; AppKit marks that as highlighted.
-        if scroller.isHighlighted {
-            scheduleHide()
             return
         }
-        isFaded = true
+        // A drag of the knob holds it; AppKit marks that as highlighted.
+        if scroller.isHighlighted {
+            chrome.reveal()
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.22
             scroller.animator().alphaValue = 0

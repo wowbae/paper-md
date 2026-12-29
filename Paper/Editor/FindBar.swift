@@ -15,6 +15,11 @@ final class PaperScrollView: NSScrollView {
     private var query = ""
     private var matches: [NSRange] = []
     private var textObserver: NSObjectProtocol?
+    /// The document window's shared fade, so the knob and the file-name
+    /// badge hide together. Nil in tests that build a scroll view alone.
+    var chromeFade: ChromeFade? {
+        didSet { PaperScrollerFade.fade(for: self)?.bindChrome() }
+    }
 
     private var textView: NSTextView? { documentView as? NSTextView }
 
