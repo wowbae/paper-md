@@ -46,10 +46,13 @@ struct WindowConfigurator: NSViewRepresentable {
             }
         }
 
-        /// Save As gives an untitled window a file: restore that file's
-        /// frame if it has one, and start writing moves under the new key.
+        /// Save As gives an untitled window a file: in per-file mode,
+        /// restore that file's frame if it has one, and start writing
+        /// moves under the new key. App-wide mode keeps the frame the
+        /// window already has.
         private func fileURLDidChange(from previous: URL?) {
             guard placed, let window else { return }
+            guard ConfigurationStore.shared.current.windowRemember == .file else { return }
             if previous == nil, let fileURL, NewWindowPlacement.isEnabled,
                !window.styleMask.contains(.fullScreen),
                (window.tabbedWindows?.count ?? 0) <= 1 {
@@ -72,11 +75,18 @@ struct WindowConfigurator: NSViewRepresentable {
         }
 
         private func saveFrame() {
-            guard let window, let fileURL else { return }
+            guard let window else { return }
             guard !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
-            WindowFrameStore.save(
-                window.frame, screenID: WindowFrameStore.screenID(of: window.screen), for: fileURL
-            )
+            let screenID = WindowFrameStore.screenID(of: window.screen)
+            switch ConfigurationStore.shared.current.windowRemember {
+            case .off:
+                return
+            case .app:
+                WindowFrameStore.saveApp(window.frame, screenID: screenID)
+            case .file:
+                guard let fileURL else { return }
+                WindowFrameStore.save(window.frame, screenID: screenID, for: fileURL)
+            }
         }
 
         /// `frameObservers` is MainActor-isolated; a plain deinit cannot read it.

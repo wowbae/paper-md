@@ -39,19 +39,28 @@ enum NewWindowPlacement {
 
 extension NSWindow {
     /// Moves a document window that has just opened to its place and
-    /// records it as a document window. A saved frame for `fileURL` wins;
-    /// otherwise the cascade. A window opened as a tab or in full
-    /// screen stays where the system put it. Launch restoration is left
-    /// alone: `isEnabled` is still off then.
+    /// records it as a document window. `window.remember` chooses the
+    /// saved frame: the app's, this file's, or none. A window opened as
+    /// a tab or in full screen stays where the system put it. Launch
+    /// restoration is left alone: `isEnabled` is still off then.
     func placeAsNewDocumentWindow(fileURL: URL? = nil) {
         let windows = NewWindowPlacement.documentWindows
         windows.add(self)
         guard NewWindowPlacement.isEnabled, !styleMask.contains(.fullScreen),
               (tabbedWindows?.count ?? 0) <= 1 else { return }
-        if let fileURL, restoreSavedFrame(for: fileURL) { return }
         let front = NSApp.orderedWindows.first { other in
             other !== self && windows.contains(other) && other.isVisible && !other.isMiniaturized
                 && !other.styleMask.contains(.fullScreen)
+        }
+        switch ConfigurationStore.shared.current.windowRemember {
+        case .off:
+            break
+        case .file:
+            if let fileURL, restoreSavedFrame(for: fileURL) { return }
+        case .app:
+            // Another document window is already up: cascade from it, as
+            // before. The remembered frame is for the next solitary open.
+            if front == nil, restoreAppFrame() { return }
         }
         guard let visible = (front?.screen ?? screen ?? NSScreen.main)?.visibleFrame else { return }
         let placed = NewWindowPlacement.frame(size: frame.size, cascadingFrom: front?.frame, in: visible)
@@ -62,7 +71,18 @@ extension NSWindow {
     /// screen that is still attached. False when nothing is saved.
     @discardableResult
     func restoreSavedFrame(for fileURL: URL) -> Bool {
-        guard let record = WindowFrameStore.load(for: fileURL) else { return false }
+        restore(WindowFrameStore.load(for: fileURL))
+    }
+
+    /// Puts the window on the app-wide saved frame, clamped the same way.
+    @discardableResult
+    func restoreAppFrame() -> Bool {
+        restore(WindowFrameStore.loadApp())
+    }
+
+    @discardableResult
+    private func restore(_ record: WindowFrameStore.Record?) -> Bool {
+        guard let record else { return false }
         let screens = WindowFrameStore.screensFromAppKit()
         let fallback = (screen ?? NSScreen.main)?.visibleFrame
             ?? screens.first?.visible

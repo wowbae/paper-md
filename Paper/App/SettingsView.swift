@@ -234,7 +234,7 @@ struct SettingsView: View {
             Section("Window") {
                 numberRow("Width", binding(\.windowWidth), in: Configuration.windowWidthRange, unit: "pt")
                 numberRow("Height", binding(\.windowHeight), in: Configuration.windowHeightRange, unit: "pt")
-                Text("Applies to new windows; each window keeps its own size afterwards.")
+                Text("Applies to a new window that has no remembered frame.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show outline in new documents", isOn: binding(\.outline))

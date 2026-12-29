@@ -28,6 +28,20 @@ struct WindowFrameStoreTests {
     }
 
     @Test
+    func appFrameRoundTripIsIndependentOfAnyFile() {
+        let defaults = TestDefaults("window-frame-app")
+        defer { defaults.remove() }
+        let frame = CGRect(x: 120, y: 80, width: 1000, height: 700)
+        WindowFrameStore.saveApp(frame, screenID: "1", defaults: defaults.defaults)
+        let loaded = WindowFrameStore.loadApp(defaults: defaults.defaults)
+        #expect(loaded?.frame == frame)
+        #expect(loaded?.screenID == "1")
+        #expect(WindowFrameStore.load(for: URL(fileURLWithPath: "/tmp/notes/today.md"), defaults: defaults.defaults) == nil)
+        WindowFrameStore.save(CGRect(x: 10, y: 10, width: 800, height: 600), screenID: "2", for: URL(fileURLWithPath: "/tmp/notes/today.md"), defaults: defaults.defaults)
+        #expect(WindowFrameStore.loadApp(defaults: defaults.defaults)?.frame == frame)
+    }
+
+    @Test
     func aFrameOnItsSavedScreenStaysPut() {
         let frame = CGRect(x: 80, y: 60, width: 1100, height: 720)
         let clamped = WindowFrameStore.clamped(

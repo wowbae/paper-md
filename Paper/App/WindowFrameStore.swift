@@ -1,10 +1,12 @@
 import AppKit
 
-/// A document window's last frame, keyed by the file it shows. The
-/// Markdown file stays the only document state; this lives in
-/// `UserDefaults` beside zoom, so a relaunch can put the window back.
+/// A document window's last frame. By default one frame for the app;
+/// `window.remember = file` keeps one per file instead. The Markdown
+/// file stays the only document state; this lives in `UserDefaults`
+/// beside zoom, so a relaunch can put the window back.
 enum WindowFrameStore {
     static let defaultsKey = "paper.documentWindowFrames"
+    static let appDefaultsKey = "paper.documentWindowFrame"
     static let minimumSize = CGSize(width: 640, height: 520)
 
     /// One screen's identity and visible area, enough to clamp without
@@ -37,6 +39,17 @@ enum WindowFrameStore {
         var all = defaults.dictionary(forKey: defaultsKey) ?? [:]
         all[key(for: url)] = dictionary(from: Record(frame: frame, screenID: screenID))
         defaults.set(all, forKey: defaultsKey)
+    }
+
+    static func loadApp(defaults: UserDefaults = .standard) -> Record? {
+        guard let raw = defaults.dictionary(forKey: appDefaultsKey) else { return nil }
+        return record(from: raw)
+    }
+
+    static func saveApp(
+        _ frame: CGRect, screenID: String?, defaults: UserDefaults = .standard
+    ) {
+        defaults.set(dictionary(from: Record(frame: frame, screenID: screenID)), forKey: appDefaultsKey)
     }
 
     /// Fits `frame` onto a still-connected screen. Prefers the screen it
