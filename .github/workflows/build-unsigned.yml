@@ -19,10 +19,10 @@ concurrency:
 
 jobs:
   build:
-    # macos-15 arm64 hosted runners were not acquiring jobs (capacity).
-    # macos-26 is the current arm64 image with Xcode 26; the app still
-    # targets macOS 15 via the project's deployment target.
-    runs-on: macos-26
+    # Apple-silicon hosted runners were not acquiring jobs (capacity).
+    # Intel runners can still cross-compile a universal Paper.app that
+    # runs on arm64 Macs with macOS 15+.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -50,6 +50,8 @@ jobs:
           VERSION="$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
           scripts/make-dmg.sh "$VERSION"
           cp "dist/Paper-${VERSION}.dmg" dist/Paper-unsigned.dmg
+          lipo -info "build/dd/Build/Products/Release/Paper.app/Contents/MacOS/Paper"
+          lipo -info "build/dd/Build/Products/Release/Paper.app/Contents/MacOS/Paper" | grep -q arm64
 
       - name: Upload the DMG
         uses: actions/upload-artifact@v4

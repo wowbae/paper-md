@@ -51,7 +51,7 @@ Sign in to that team's Apple account under Xcode ▸ Settings ▸ Accounts, conn
 
 ## Unsigned build
 
-Pushing any branch, or running **Build unsigned** from the Actions tab, compiles a Release `Paper.app` on `macos-26`, ad-hoc signs it, and uploads `Paper-unsigned.dmg`. The app still targets macOS 15. The workflow needs no secrets. After copying `Paper.app` to Applications, clear the quarantine flags:
+Pushing any branch, or running **Build unsigned** from the Actions tab, compiles a universal Release `Paper.app` on `macos-15-intel`, ad-hoc signs it, and uploads `Paper-unsigned.dmg`. The binary includes arm64 and runs on macOS 15+. The workflow needs no secrets. After copying `Paper.app` to Applications, clear the quarantine flags:
 
 ```bash
 xattr -cr /Applications/Paper.app
