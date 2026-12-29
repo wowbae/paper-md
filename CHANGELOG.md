@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A pill left of Pin, shown with the same hover as Pin, writes the open document to the Desktop as a PDF. The pages are the ones Export as PDF makes. The file is named after the document, or `Untitled.pdf`, and an existing file is left alone: the next free `name 2.pdf`, `name 3.pdf` is used. The pill shows a checkmark for a moment when the file is written. Option-click also shows the PDF in Finder.
+
 - The scroller is a thin overlay knob in the theme's ink, with no track. It floats over the page and does not take a column of width. It shows when a window opens, while the page scrolls, and while the pointer rests near the right edge; two seconds after the last of those it fades out. The file-name pill in the top-left corner follows the same clock, and still comes back while the pointer rests in that corner. A mouse or a trackpad no longer brings back the wide bar.
 - A document window remembers its place and size for the app: the next window opened with no other document window up takes that frame, including after a relaunch. If another document window is already open, the new one cascades from the front window. `window.remember = file` keeps one frame per file instead; `off` restores the cascade alone. A frame that would open off every attached screen is moved onto one that is still there. Tabs, full screen, and the frames the system restores at launch are unchanged. The caret and the scroll position in the text are not saved.
 - Closing the last window quits Paper. `app.quitOnLastWindowClose = off` leaves the app running with no windows.

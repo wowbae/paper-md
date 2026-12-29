@@ -67,7 +67,7 @@ Click a cell and that row shows its source, pipes and all, with the caret where 
 
 ## PDF and print
 
-Export as PDF (⇧⌘E) and Print (⌘P) make the same pages: the document as it reads on screen, on Letter or A4, at the size and margin set by `print.font.size` and `print.margin`.
+Export as PDF (⇧⌘E) and Print (⌘P) make the same pages: the document as it reads on screen, on Letter or A4, at the size and margin set by `print.font.size` and `print.margin`. The pill left of Pin, in the window's top-right corner, writes those pages straight to the Desktop, named after the document, without replacing a PDF that is already there. Option-click also shows the file in Finder.
 
 ### Styles
 

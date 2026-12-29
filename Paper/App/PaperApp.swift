@@ -125,7 +125,7 @@ private struct DocumentView: View {
             .background(Color(nsColor: Appearance.canvas))
             .background(WindowConfigurator(fileURL: fileURL))
             .overlay(alignment: .topLeading) { FileBadge(fileURL: fileURL, chromeFade: chromeFade) }
-            .overlay(alignment: .topTrailing) { ZoomBadge(fileURL: fileURL) }
+            .overlay(alignment: .topTrailing) { ZoomBadge(fileURL: fileURL, text: document.text) }
             // The headings, beside the page, while this window shows them.
             .overlay(alignment: .topTrailing) {
                 if outline.isVisible { OutlineColumn(model: outline) }
