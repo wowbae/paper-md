@@ -79,7 +79,8 @@ struct WindowConfigurator: NSViewRepresentable {
             )
         }
 
-        deinit {
+        /// `frameObservers` is MainActor-isolated; a plain deinit cannot read it.
+        isolated deinit {
             frameObservers.forEach(NotificationCenter.default.removeObserver)
         }
     }

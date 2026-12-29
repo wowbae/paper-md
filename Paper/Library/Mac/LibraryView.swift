@@ -1227,9 +1227,12 @@ struct LibraryView: View {
         }
         guard !files.isEmpty else { return }
         let folder = folder
+        // `files` is a `var`; capturing it into `Task.detached` is a
+        // sending data-race under Swift 6. Bind a copy first, as pasteFiles does.
+        let copied = files
         Task {
             await Task.detached {
-                _ = LibraryDrag.copy(files, into: folder)
+                _ = LibraryDrag.copy(copied, into: folder)
                 try? FileManager.default.removeItem(at: staging)
             }.value
             await reload()

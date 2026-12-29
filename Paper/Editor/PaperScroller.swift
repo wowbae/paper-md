@@ -124,7 +124,8 @@ final class PaperScrollerFade: NSObject {
         super.init()
     }
 
-    deinit {
+    /// `observers` is MainActor-isolated; a plain deinit cannot read it.
+    isolated deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
