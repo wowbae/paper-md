@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# One in-flight build per branch: a newer push replaces a job still
+# waiting for a hosted macOS runner.
+concurrency:
+  group: build-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
