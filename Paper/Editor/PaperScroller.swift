@@ -95,6 +95,10 @@ final class PaperScrollerFade: NSObject {
     private var observers: [NSObjectProtocol] = []
     private var tracking: NSTrackingArea?
     private var isHovering = false
+    /// Last clip origin that counted as a scroll. A fade that only
+    /// changes the scroller's alpha can post bounds changes without
+    /// moving the page; those must not reveal the chrome again.
+    private var lastClipOrigin: NSPoint?
     /// Library (and tests): a clock owned here. The editor uses the
     /// window's shared one.
     private let ownedChrome = ChromeFade()
@@ -157,10 +161,11 @@ final class PaperScrollerFade: NSObject {
         guard let scrollView else { return }
         let center = NotificationCenter.default
         scrollView.contentView.postsBoundsChangedNotifications = true
+        lastClipOrigin = scrollView.contentView.bounds.origin
         observers.append(center.addObserver(
             forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reveal() }
+            MainActor.assumeIsolated { self?.clipBoundsDidChange() }
         })
         observers.append(center.addObserver(
             forName: NSView.frameDidChangeNotification, object: scrollView, queue: .main
@@ -212,6 +217,16 @@ final class PaperScrollerFade: NSObject {
         chrome.release()
     }
 
+    /// A bounds notice counts as scrolling only when the clip origin
+    /// moved. Momentum keeps moving it after the gesture ends, so the
+    /// two-second wait starts from the last of those moves.
+    private func clipBoundsDidChange() {
+        guard let origin = scrollView?.contentView.bounds.origin else { return }
+        defer { lastClipOrigin = origin }
+        guard let lastClipOrigin, origin != lastClipOrigin else { return }
+        reveal()
+    }
+
     /// Scroll, open, or hover: show the knob at once and start the wait.
     func reveal() {
         chrome.reveal()
@@ -224,6 +239,9 @@ final class PaperScrollerFade: NSObject {
             scroller.alphaValue = 1
             return
         }
+        // tile() rebinds the clock often; restarting the fade each time
+        // would keep the knob up after the badge had gone.
+        if scroller.alphaValue == 0 { return }
         // A drag of the knob holds it; AppKit marks that as highlighted.
         if scroller.isHighlighted {
             chrome.reveal()
