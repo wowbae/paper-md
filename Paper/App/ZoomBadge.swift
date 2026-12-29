@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The view scale, as a percentage, in the window's top-right corner. It
@@ -9,8 +10,12 @@ import SwiftUI
 /// click pins the document to the menu bar item, as File ▸ Pin Document
 /// does, or unpins it. It shows only on hover, never with the flash a
 /// zoom change brings, and not for a document that has no file yet.
+/// Left of the pin, an export pill writes the open buffer to the Desktop.
 struct ZoomBadge: View {
     let fileURL: URL?
+    /// The open buffer, including edits not yet saved. Export writes this,
+    /// as File ▸ Export as PDF does, not the file on disk.
+    let text: String
     @ObservedObject private var zoom = Zoom.observed
     @ObservedObject private var store = ConfigurationStore.shared
     @ObservedObject private var pins = PinStore.shared
@@ -18,29 +23,38 @@ struct ZoomBadge: View {
     @State private var zoneHovering = false
     @State private var pillHovering = false
     @State private var pinHovering = false
+    @State private var exportHovering = false
     @State private var editing = false
     @State private var visible = false
     @State private var draft = ""
     @State private var hide: Task<Void, Never>?
     @State private var settle: Task<Void, Never>?
+    @State private var exported = false
+    @State private var exportCheck: Task<Void, Never>?
     @FocusState private var focused: Bool
 
     /// The pill, once shown, sits over the zone and takes the hover from
     /// it, so both report; either keeps the pill up, and a short grace
     /// before hiding rides over the hand-off.
     private var wanted: Bool { flashed || hovering || editing }
-    private var hovering: Bool { zoneHovering || pillHovering || pinHovering }
+    private var hovering: Bool { zoneHovering || pillHovering || pinHovering || exportHovering }
     @State private var pinVisible = false
     @State private var pinSettle: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             // The hot zone: resting the pointer here brings the badge back.
+            // Wider than the zoom pill alone, so the export pill stays inside it.
             Color.clear
-                .frame(width: 180, height: 64)
+                .frame(width: 260, height: 64)
                 .contentShape(Rectangle())
                 .onHover { zoneHovering = $0 }
             HStack(spacing: 6) {
+                exportButton
+                    .onHover { exportHovering = $0 }
+                    .opacity(pinVisible ? 1 : 0)
+                    .allowsHitTesting(pinVisible)
+                    .animation(.easeInOut(duration: 0.18), value: pinVisible)
                 if let fileURL {
                     pinButton(fileURL)
                         .onHover { pinHovering = $0 }
@@ -105,6 +119,48 @@ struct ZoomBadge: View {
         .badgePill()
         .pointerStyle(editing ? .default : .link)
         .onTapGesture { if !editing { begin() } }
+    }
+
+    /// Writes the open buffer to the Desktop as the same pages Export
+    /// makes. Option-click also shows the file in Finder.
+    private var exportButton: some View {
+        Image(systemName: exported ? "checkmark" : "arrow.down.doc")
+            .badgePill()
+            .pointerStyle(.link)
+            .help("Export PDF to Desktop")
+            .accessibilityLabel("Export PDF to Desktop")
+            .accessibilityAddTraits(.isButton)
+            .onTapGesture { exportToDesktop() }
+    }
+
+    private func exportToDesktop() {
+        guard let folder = DesktopPDF.desktopFolder else {
+            reportExportFailure(PDFExporter.Failure.write(URL(fileURLWithPath: "~/Desktop")))
+            return
+        }
+        let destination = DesktopPDF.availableURL(for: fileURL, in: folder)
+        do {
+            try PDFExporter.export(text: text, documentURL: fileURL, to: destination)
+            exported = true
+            exportCheck?.cancel()
+            exportCheck = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                exported = false
+            }
+            if NSEvent.modifierFlags.contains(.option) {
+                DocumentPath.reveal(destination)
+            }
+        } catch {
+            reportExportFailure(error)
+        }
+    }
+
+    private func reportExportFailure(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "The PDF was not exported."
+        alert.informativeText = error.localizedDescription
+        alert.runModal()
     }
 
     /// The pin, filled while the document is pinned. Pinning asks for the
