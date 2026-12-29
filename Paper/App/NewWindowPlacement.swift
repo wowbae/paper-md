@@ -9,18 +9,23 @@ import AppKit
 /// would leave the screen. (SwiftUI's `defaultWindowPlacement` is consulted
 /// only for the first window; its cascade wins for the rest.)
 enum NewWindowPlacement {
-    /// The cascade step AppKit and SwiftUI use.
-    static let step: CGFloat = 29
+    /// The cascade step, matching `cascadeTopLeft(from:)` on a titled window.
+    static let step: CGFloat = 22
 
     /// The frame, in screen coordinates, for a new window of `size`:
-    /// cascaded from `front` when that lies wholly inside `visible`, and
-    /// otherwise centred in `visible` on whole points; never larger than
+    /// cascaded from `front` and clamped onto `visible`; with no front
+    /// window, centred in `visible` on whole points. Never larger than
     /// `visible`.
     static func frame(size: CGSize, cascadingFrom front: CGRect?, in visible: CGRect) -> CGRect {
         let size = CGSize(width: min(size.width, visible.width), height: min(size.height, visible.height))
         if let front {
-            let cascaded = CGRect(x: front.minX + step, y: front.maxY - step - size.height, width: size.width, height: size.height)
-            if visible.contains(cascaded) { return cascaded }
+            var cascaded = CGRect(
+                x: front.minX + step, y: front.maxY - step - size.height,
+                width: size.width, height: size.height
+            )
+            cascaded.origin.x = min(max(cascaded.minX, visible.minX), visible.maxX - cascaded.width)
+            cascaded.origin.y = min(max(cascaded.minY, visible.minY), visible.maxY - cascaded.height)
+            return cascaded
         }
         return CGRect(
             x: (visible.midX - size.width / 2).rounded(.down), y: (visible.midY - size.height / 2).rounded(.down),
@@ -68,14 +73,17 @@ extension NSWindow {
         case .off:
             break
         case .file:
-            if let fileURL, restoreSavedFrame(for: fileURL) { return }
+            if front == nil, let fileURL, restoreSavedFrame(for: fileURL) { return }
         case .app:
-            // Another document window is already up: cascade from it, as
-            // before. The remembered frame is for the next solitary open.
+            // A solitary window takes the remembered frame. With another
+            // document already open, the new one copies that window's size
+            // and cascades from it. SwiftUI's defaultSize is the wide
+            // first-window size and must not win here.
             if front == nil, restoreAppFrame() { return }
         }
         guard let visible = (front?.screen ?? screen ?? NSScreen.main)?.visibleFrame else { return }
-        let placed = NewWindowPlacement.frame(size: frame.size, cascadingFrom: front?.frame, in: visible)
+        let size = front?.frame.size ?? frame.size
+        let placed = NewWindowPlacement.frame(size: size, cascadingFrom: front?.frame, in: visible)
         setFrame(placed, display: false)
     }
 

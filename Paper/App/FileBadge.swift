@@ -3,10 +3,12 @@ import SwiftUI
 
 /// The file name in the window's top-left corner, the zoom badge's
 /// mirror. It follows the overlay scroller: up when the window opens and
-/// while the page scrolls, then gone two seconds after stillness. The
-/// pointer in that corner still brings it back, so the menu stays
-/// reachable. The full path is the tooltip; a click opens a menu that
-/// copies the path or the name, or shows the file in Finder.
+/// while the page scrolls, then gone half a second after the last
+/// clip-origin move, the same moment the system scroller starts to hide.
+/// A newly opened window keeps it for two seconds. The pointer in that
+/// corner still brings it back, so the menu stays reachable. The full
+/// path is the tooltip; a click opens a menu that copies the path or the
+/// name, or shows the file in Finder.
 struct FileBadge: View {
     let fileURL: URL?
     /// The same clock the overlay scroller uses.
@@ -59,8 +61,8 @@ struct FileBadge: View {
                 chromeFade.release()
             }
         }
-        .onChange(of: fileURL) { _, _ in chromeFade.reveal() }
-        .onAppear { chromeFade.reveal() }
+        .onChange(of: fileURL) { _, _ in chromeFade.revealOnOpen() }
+        .onAppear { chromeFade.revealOnOpen() }
         .onDisappear {
             if hoverHeld {
                 hoverHeld = false

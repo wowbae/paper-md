@@ -42,27 +42,27 @@ struct NewWindowPlacementTests {
     @Test
     func aNewWindowCascadesFromTheFrontWindow() {
         let front = CGRect(x: 56, y: 54, width: 1400, height: 840)
-        let frame = NewWindowPlacement.frame(size: size, cascadingFrom: front, in: visible)
-        #expect(frame == CGRect(x: 85, y: 25, width: 1400, height: 840))
+        let frame = NewWindowPlacement.frame(size: front.size, cascadingFrom: front, in: visible)
+        #expect(frame == CGRect(x: 78, y: 32, width: 1400, height: 840))
     }
 
-    /// A cascade that would leave the visible area, under the menu bar or
-    /// past an edge, centres the window instead.
+    /// A cascade that would leave the visible area stays on screen,
+    /// clamped to the visible edge, and keeps the front window's size.
     @Test
-    func aCascadeOffTheScreenCentresTheWindow() {
-        let centred = CGRect(x: 56, y: 54, width: 1400, height: 840)
-        for front in [CGRect(x: 85, y: 25, width: 1400, height: 840), CGRect(x: -40, y: 140, width: 1400, height: 840)] {
-            #expect(NewWindowPlacement.frame(size: size, cascadingFrom: front, in: visible) == centred)
-        }
+    func aCascadeOffTheScreenClampsToTheVisibleArea() {
+        let front = CGRect(x: 200, y: 25, width: 1400, height: 840)
+        let frame = NewWindowPlacement.frame(size: front.size, cascadingFrom: front, in: visible)
+        #expect(frame == CGRect(x: 112, y: 3, width: 1400, height: 840))
+        #expect(visible.contains(frame))
     }
 
-    /// The cascade follows a smaller front window and keeps the new
-    /// window's own size; a window larger than the screen shrinks to it.
+    /// The cascade follows a smaller front window and keeps that size;
+    /// a window larger than the screen shrinks to it.
     @Test
     func theNewWindowKeepsItsSizeAndFitsTheScreen() {
         let small = CGSize(width: 800, height: 500)
         let front = CGRect(x: 300, y: 300, width: 800, height: 500)
-        #expect(NewWindowPlacement.frame(size: small, cascadingFrom: front, in: visible) == CGRect(x: 329, y: 271, width: 800, height: 500))
+        #expect(NewWindowPlacement.frame(size: small, cascadingFrom: front, in: visible) == CGRect(x: 322, y: 278, width: 800, height: 500))
         let huge = NewWindowPlacement.frame(size: CGSize(width: 3000, height: 2000), cascadingFrom: nil, in: visible)
         #expect(huge == visible)
     }
