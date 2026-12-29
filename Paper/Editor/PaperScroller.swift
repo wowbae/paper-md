@@ -4,8 +4,8 @@ import ObjectiveC
 
 /// Overlay knob: a thin capsule in the theme's ink, no track. Overlay so
 /// the page keeps the full width; AppKit's own overlay bar is thicker and
-/// follows the system fade, which this view replaces with a two-second
-/// hide after the last scroll.
+/// hides on the system timer. The file-name badge follows the last
+/// clip-origin move so it starts fading with that scroller.
 @MainActor
 final class PaperScroller: NSScroller {
     /// Drawn width of the knob, thinner than the system overlay bar.
@@ -162,8 +162,11 @@ final class PaperScrollerFade: NSObject {
         let center = NotificationCenter.default
         scrollView.contentView.postsBoundsChangedNotifications = true
         lastClipOrigin = scrollView.contentView.bounds.origin
+        // queue: nil runs on the posting turn. OperationQueue.main can
+        // hold the notice until live-scroll tracking ends, which would
+        // start the countdown at gesture end and leave momentum uncounted.
         observers.append(center.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: nil
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.clipBoundsDidChange() }
         })
@@ -219,17 +222,23 @@ final class PaperScrollerFade: NSObject {
 
     /// A bounds notice counts as scrolling only when the clip origin
     /// moved. Momentum keeps moving it after the gesture ends, so the
-    /// two-second wait starts from the last of those moves.
+    /// half-second wait starts from the last of those moves.
     private func clipBoundsDidChange() {
         guard let origin = scrollView?.contentView.bounds.origin else { return }
         defer { lastClipOrigin = origin }
         guard let lastClipOrigin, origin != lastClipOrigin else { return }
-        reveal()
+        revealAfterScroll()
     }
 
-    /// Scroll, open, or hover: show the knob at once and start the wait.
+    /// Window open: show the knob and start the two-second wait.
     func reveal() {
-        chrome.reveal()
+        chrome.revealOnOpen()
+        applyVisibility(true)
+    }
+
+    /// Clip origin moved: show the knob and match the system scroller.
+    func revealAfterScroll() {
+        chrome.revealAfterScroll()
         applyVisibility(true)
     }
 
@@ -244,7 +253,7 @@ final class PaperScrollerFade: NSObject {
         if scroller.alphaValue == 0 { return }
         // A drag of the knob holds it; AppKit marks that as highlighted.
         if scroller.isHighlighted {
-            chrome.reveal()
+            chrome.revealAfterScroll()
             return
         }
         NSAnimationContext.runAnimationGroup { context in

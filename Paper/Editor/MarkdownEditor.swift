@@ -8,8 +8,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var fileURL: URL? = nil
     /// The window's outline, which follows this editor's text and scroll.
     var outline: OutlineModel? = nil
-    /// Shared with the file-name badge: scroll reveals both, stillness
-    /// hides both.
+    /// Shared with the file-name badge: a clip-origin move shows it, and
+    /// stillness hides it on the system scroller's timing.
     var chromeFade: ChromeFade? = nil
 
     func makeCoordinator() -> Coordinator {
