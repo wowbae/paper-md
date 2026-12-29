@@ -47,6 +47,13 @@ final class PaperScrollView: NSScrollView {
         PaperScrollerFade.fade(for: self)?.reveal()
     }
 
+    /// AppKit flashes overlay scrollers on scroll and then hides them on
+    /// its own timer. The knob follows `ChromeFade` instead, including
+    /// the last momentum move of the clip view.
+    override func flashScrollers() {
+        PaperScrollerFade.fade(for: self)?.reveal()
+    }
+
     // MARK: - Actions (Edit ▸ Find)
 
     /// ⌘F: open the pill, seeded with a short single-line selection, and

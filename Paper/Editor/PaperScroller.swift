@@ -19,6 +19,16 @@ final class PaperScroller: NSScroller {
 
     override class var isCompatibleWithOverlayScrollers: Bool { true }
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+    }
+
     /// Hit width stays wide enough to grab; the drawn knob is thinner and
     /// sits inside it. Overlay style, so this width is not reserved.
     override class func scrollerWidth(
@@ -48,11 +58,104 @@ final class PaperScroller: NSScroller {
         }
         if !scrollView.hasVerticalScroller { scrollView.hasVerticalScroller = true }
         PaperScrollerFade.attach(to: scrollView)
+        PaperScrollerFade.fade(for: scrollView)?.reapplyChromeVisibility()
     }
 
     /// `tile` and the style setter both land here; without the guard they
     /// would call each other.
     private static var isApplying = false
+
+    /// Alpha `ChromeFade` last asked for. AppKit's overlay scroller fades
+    /// and hides the knob on its own timer; those writes are ignored so
+    /// the knob follows the same clock as the file-name badge.
+    private var chromeAlpha: CGFloat = 1
+    private var writingChromeAlpha = false
+    /// Bumped on every chrome write so a fade that finishes after a
+    /// later reveal cannot put the knob back to zero.
+    private var chromeWrite = 0
+    private var fadeTask: Task<Void, Never>?
+
+    /// True while the 0.22 s hide is running, so a layout pass does not
+    /// start that fade again.
+    var isChromeFadingOut: Bool { writingChromeAlpha }
+
+    override var alphaValue: CGFloat {
+        get { writingChromeAlpha ? super.alphaValue : chromeAlpha }
+        set {
+            guard writingChromeAlpha else { return }
+            super.alphaValue = newValue
+            chromeAlpha = newValue
+        }
+    }
+
+    override var isHidden: Bool {
+        get { false }
+        set {
+            // AppKit hides an overlay scroller when its own timer fires.
+            // ChromeFade is the only hide; alpha carries visibility.
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        // AppKit can restyle the overlay bar during layout; put the
+        // clock's alpha back unless our own fade is in flight.
+        guard !writingChromeAlpha else { return }
+        super.isHidden = false
+        super.alphaValue = chromeAlpha
+    }
+
+    /// Sets the knob alpha from the shared clock. `animated` is the
+    /// 0.22 s ease-in-out hide; showing is immediate.
+    func setChromeAlpha(_ alpha: CGFloat, animated: Bool) {
+        chromeWrite += 1
+        let write = chromeWrite
+        fadeTask?.cancel()
+        fadeTask = nil
+        writingChromeAlpha = true
+        super.isHidden = false
+        if animated, alpha == 0 {
+            // NSScroller's animator looks up `layerBacked` and throws, so
+            // the 0.22 s ease-in-out is stepped here instead.
+            let from = chromeAlpha
+            fadeTask = Task { @MainActor [weak self] in
+                let started = ContinuousClock.now
+                while !Task.isCancelled {
+                    guard let self, self.chromeWrite == write else { return }
+                    let elapsed = started.duration(to: .now)
+                    let linear = min(1, elapsed / .seconds(ChromeFade.fadeDuration))
+                    let eased = Self.easeInOut(linear)
+                    let value = from * (1 - CGFloat(eased))
+                    self.superAlpha(value)
+                    if linear >= 1 { break }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+                self?.finishChromeFade(write: write)
+            }
+        } else {
+            superAlpha(alpha)
+            writingChromeAlpha = false
+            needsDisplay = true
+        }
+    }
+
+    private func superAlpha(_ alpha: CGFloat) {
+        super.alphaValue = alpha
+        chromeAlpha = alpha
+    }
+
+    private func finishChromeFade(write: Int) {
+        guard chromeWrite == write else { return }
+        superAlpha(0)
+        writingChromeAlpha = false
+        fadeTask = nil
+        needsDisplay = true
+    }
+
+    /// Same ease-in-out the file-name badge uses for its 0.22 s fade.
+    private static func easeInOut(_ t: Double) -> Double {
+        t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
+    }
 
     override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
         // No track: the page shows through.
@@ -157,6 +260,12 @@ final class PaperScrollerFade: NSObject {
         applyVisibility(chrome.isVisible)
     }
 
+    /// `tile` and a style change can rebuild the scroller; put the knob
+    /// back on the clock's current visibility.
+    func reapplyChromeVisibility() {
+        applyVisibility(chrome.isVisible)
+    }
+
     private func observe() {
         guard let scrollView else { return }
         let center = NotificationCenter.default
@@ -234,23 +343,19 @@ final class PaperScrollerFade: NSObject {
     }
 
     private func applyVisibility(_ visible: Bool) {
-        guard let scroller = scrollView?.verticalScroller else { return }
+        guard let scroller = scrollView?.verticalScroller as? PaperScroller else { return }
         if visible {
-            scroller.alphaValue = 1
+            scroller.setChromeAlpha(1, animated: false)
             return
         }
         // tile() rebinds the clock often; restarting the fade each time
         // would keep the knob up after the badge had gone.
-        if scroller.alphaValue == 0 { return }
+        if scroller.alphaValue == 0 || scroller.isChromeFadingOut { return }
         // A drag of the knob holds it; AppKit marks that as highlighted.
         if scroller.isHighlighted {
             chrome.reveal()
             return
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = ChromeFade.fadeDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            scroller.animator().alphaValue = 0
-        }
+        scroller.setChromeAlpha(0, animated: true)
     }
 }
