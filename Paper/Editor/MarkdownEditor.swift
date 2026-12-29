@@ -8,6 +8,9 @@ struct MarkdownEditor: NSViewRepresentable {
     var fileURL: URL? = nil
     /// The window's outline, which follows this editor's text and scroll.
     var outline: OutlineModel? = nil
+    /// Shared with the file-name badge: scroll reveals both, stillness
+    /// hides both.
+    var chromeFade: ChromeFade? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
@@ -28,11 +31,11 @@ struct MarkdownEditor: NSViewRepresentable {
         scrollView.backgroundColor = Appearance.canvas
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .legacy
+        scrollView.chromeFade = chromeFade
+        PaperScroller.apply(to: scrollView)
         // Under the full-size content view AppKit would inset the content
         // and the scroller by the title area; the text view carries that
-        // band in its top margin instead, so the track runs corner to
+        // band in its top margin instead, so the knob runs corner to
         // corner and the top of the document is scroll position zero (#61).
         scrollView.automaticallyAdjustsContentInsets = false
 
@@ -44,6 +47,7 @@ struct MarkdownEditor: NSViewRepresentable {
 
         context.coordinator.text = $text
         textView.documentURL = fileURL
+        (scrollView as? PaperScrollView)?.chromeFade = chromeFade
 
         guard textView.string != text else { return }
         let selection = textView.selectedRange()

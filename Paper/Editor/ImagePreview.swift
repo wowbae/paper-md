@@ -33,10 +33,11 @@ extension PaperTextView: @preconcurrency QLPreviewPanelDataSource, @preconcurren
     /// sets its cursor on every mouse move, over any cursor rects, so the
     /// move itself is where the other cursors go in.
     /// Moves reach the first responder, so the text view hears them even
-    /// when the pointer is over a badge in a corner; those own their own
-    /// pointer, so the I-beam is not forced back over them.
+    /// when the pointer is over the title bar, a badge, or the overlay
+    /// knob. Those sit outside the text; the I-beam must not linger there.
     override func mouseMoved(with event: NSEvent) {
-        if let content = window?.contentView, let hit = content.hitTest(event.locationInWindow), hit !== self, !hit.isDescendant(of: self) {
+        if !pointerIsOverText(event) {
+            NSCursor.arrow.set()
             return
         }
         let point = convert(event.locationInWindow, from: nil)
@@ -51,11 +52,25 @@ extension PaperTextView: @preconcurrency QLPreviewPanelDataSource, @preconcurren
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        if imageURL(at: event) != nil {
+        if !pointerIsOverText(event) {
+            NSCursor.arrow.set()
+        } else if imageURL(at: event) != nil {
             NSCursor.arrow.set()
         } else {
             super.cursorUpdate(with: event)
         }
+    }
+
+    /// Hit-test from the window's frame, not the content view: the traffic
+    /// lights live on the theme frame, and the text view fills the window
+    /// under the transparent title bar, so a content-view hit still finds
+    /// the text and keeps the I-beam.
+    private func pointerIsOverText(_ event: NSEvent) -> Bool {
+        guard let window else { return true }
+        let hit = window.contentView?.superview?.hitTest(event.locationInWindow)
+            ?? window.contentView?.hitTest(event.locationInWindow)
+        guard let hit else { return false }
+        return hit === self || hit.isDescendant(of: self)
     }
 
     /// A click that lands on an image is the image's: the caret stays where

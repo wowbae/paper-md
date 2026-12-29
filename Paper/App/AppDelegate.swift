@@ -11,6 +11,11 @@ import AppKit
 /// The `paper` command installs itself here too, first, so the welcome
 /// document can say where it went.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Off until launch has shown Welcome or a document. Cancelling the
+    /// Open panel at launch would otherwise look like the last window
+    /// closing and quit before Welcome appears.
+    private var launchFinished = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MathStore.removePreviewFiles()
         // Not under tests: the test host would put the link on the
@@ -31,7 +36,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             await CommandLineTool.shared.installQuietly()
             if panel != nil, firstLaunch { await WelcomeDocument.open(replacing: true) }
+            // First launch opens the guide asynchronously; quitting on a
+            // last-window close before that would kill the launch.
+            launchFinished = true
         }
+        if !(panel != nil && firstLaunch) { launchFinished = true }
+    }
+
+    /// Default on: closing the last window quits. Off keeps the process
+    /// for a Dock click. Launch is excluded so a cancelled Open panel
+    /// does not quit the app before Welcome or the first document.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        launchFinished && ConfigurationStore.shared.current.quitOnLastWindowClose
     }
 
     /// Quitting takes the ambient context descriptor away with it.

@@ -33,10 +33,11 @@ struct LibraryView: View {
     @State private var dragEnded = Date.distantPast
     /// Where the toast is, so a click on it is not a click off the cards.
     @State private var toastFrame = CGRect.zero
-    /// The library's width, to keep the band off the scroller.
+    /// The library's width, to keep the band off the overlay knob.
     @State private var width: CGFloat = 0
-    /// The page's right edge in the window, short of the scroller when
-    /// one shows: the controls line up with the cards under them.
+    /// The page's right edge in the window: the overlay knob floats over
+    /// the page and does not shorten it, and the controls line up with
+    /// the cards under them.
     @State private var pageRight: CGFloat = 0
     /// Shown when the library shows hidden items: the ones Finder hides.
     @State private var hiddenItems: Set<URL> = []
@@ -1226,9 +1227,12 @@ struct LibraryView: View {
         }
         guard !files.isEmpty else { return }
         let folder = folder
+        // `files` is a `var`; capturing it into `Task.detached` is a
+        // sending data-race under Swift 6. Bind a copy first, as pasteFiles does.
+        let copied = files
         Task {
             await Task.detached {
-                _ = LibraryDrag.copy(files, into: folder)
+                _ = LibraryDrag.copy(copied, into: folder)
                 try? FileManager.default.removeItem(at: staging)
             }.value
             await reload()

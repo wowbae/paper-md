@@ -217,15 +217,13 @@ final class LibraryToolbar: NSObject, NSToolbarDelegate {
 
     private var observers: [NSObjectProtocol] = []
 
-    /// The document's scroller: the wide one with a track under it,
-    /// hidden while everything fits. SwiftUI owns the scroll view, so
-    /// the style is set on it here and again whenever the system would
-    /// change it (a mouse coming or going).
+    /// The document's overlay scroller, shared with the editor. SwiftUI
+    /// owns the scroll view, so the style is set on it here and again
+    /// whenever the system would change it (a mouse coming or going).
     private func styleScroller() {
         guard let content = window?.contentView else { return }
         for scrollView in Self.descendants(of: content).compactMap({ $0 as? NSScrollView }) {
-            scrollView.scrollerStyle = .legacy
-            scrollView.autohidesScrollers = true
+            PaperScroller.apply(to: scrollView)
             // AppKit sets the pointer over a scroll view's content
             // itself, and its arrow came back at times.
             scrollView.documentCursor = LibraryPointer.cursor

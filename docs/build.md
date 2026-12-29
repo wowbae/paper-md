@@ -49,6 +49,14 @@ DEVELOPMENT_TEAM = <team ID>
 
 Sign in to that team's Apple account under Xcode ▸ Settings ▸ Accounts, connect the device by cable the first time, trust the Mac, and turn on Developer Mode under Settings ▸ Privacy & Security. Then `scripts/install-ios.sh` builds, installs, and launches the app; later runs work over the network.
 
+## Unsigned build
+
+Pushing any branch, or running **Build unsigned** from the Actions tab, compiles a Release `Paper.app` on `macos-15`, ad-hoc signs it, and uploads `Paper-unsigned.dmg`. The workflow needs no secrets. After copying `Paper.app` to Applications, clear the quarantine flags:
+
+```bash
+xattr -cr /Applications/Paper.app
+```
+
 ## Release
 
 Pushing a tag `vX.Y.Z` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds a universal Release, signs it with the Developer ID, notarizes and staples the app and the DMG through `scripts/make-dmg.sh`, and publishes a GitHub release named `Paper X.Y.Z` with the notes taken from that version's section of `CHANGELOG.md`. The DMG is attached twice: as `Paper-X.Y.Z.dmg` and as `Paper.dmg`, the name the landing page's Download button fetches from `releases/latest/download/`.

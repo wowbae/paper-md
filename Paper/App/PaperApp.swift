@@ -117,12 +117,14 @@ private struct DocumentView: View {
     /// This window's outline, shown at first as the setting says for new
     /// documents; ⌥Tab flips it here only.
     @StateObject private var outline = OutlineModel.forNewWindow(ConfigurationStore.shared.current)
+    /// One clock for the overlay knob and the file-name badge.
+    @StateObject private var chromeFade = ChromeFade()
 
     var body: some View {
-        MarkdownEditor(text: $document.text, fileURL: fileURL, outline: outline)
+        MarkdownEditor(text: $document.text, fileURL: fileURL, outline: outline, chromeFade: chromeFade)
             .background(Color(nsColor: Appearance.canvas))
-            .background(WindowConfigurator())
-            .overlay(alignment: .topLeading) { FileBadge(fileURL: fileURL) }
+            .background(WindowConfigurator(fileURL: fileURL))
+            .overlay(alignment: .topLeading) { FileBadge(fileURL: fileURL, chromeFade: chromeFade) }
             .overlay(alignment: .topTrailing) { ZoomBadge(fileURL: fileURL) }
             // The headings, beside the page, while this window shows them.
             .overlay(alignment: .topTrailing) {

@@ -35,7 +35,13 @@ In the file a highlight is HTML's `<mark>`: `<mark>text</mark>` for yellow, and 
 
 ## The window
 
-The window has no title bar. Rest the pointer in the top-left corner and a pill shows the file's name, with the full path as its tooltip; click it to copy the path or the name, or to show the file in Finder.
+The window has no title bar. The file-name pill in the top-left corner shows when the window opens and while the page scrolls, then fades out with the scroller; rest the pointer in that corner to bring it back. The full path is its tooltip; click it to copy the path or the name, or to show the file in Finder.
+
+The scroller is a thin overlay knob on the same clock: it shows when the window opens and while the page scrolls, then fades out. Rest the pointer near the right edge to bring it back and drag it. Moving or resizing a document window is remembered for the app: the next window opened with no other document window up takes that frame, including after a relaunch. If another document window is already open, the new one cascades from the front window.
+
+`window.remember` in the config file chooses the rule: `app` (the default), `file` (one frame per file, as a saved document reopens where it last was), or `off` (no remembered frame). `window.width` and `window.height` still set the size of a window that has no remembered frame. A remembered frame is moved onto a screen that is still attached.
+
+Closing the last window quits Paper. `app.quitOnLastWindowClose = off` leaves the app running, so a Dock click can bring the welcome window back.
 
 ## Outline
 
@@ -142,6 +148,8 @@ list.indent = 0.8
 theme = enso
 window.width = 1400
 window.height = 876
+window.remember = app
+app.quitOnLastWindowClose = on
 print.font.size = 10
 print.margin = 64
 math = on

@@ -35,23 +35,74 @@ enum NewWindowPlacement {
     /// The document windows, held weakly. SwiftUI's documents do not list
     /// their windows in `windowControllers`, so Paper keeps its own record.
     @MainActor static let documentWindows = NSHashTable<NSWindow>.weakObjects()
+
+    /// A document window already on screen. The hash table is the record
+    /// Paper keeps; the chrome toolbar catches a window SwiftUI has shown
+    /// before its host view registered it. Welcome uses the same chrome
+    /// and is not a document.
+    @MainActor
+    static func isOpenDocumentWindow(_ window: NSWindow, registered: NSHashTable<NSWindow>) -> Bool {
+        if registered.contains(window) { return true }
+        guard window.toolbar?.identifier == NSWindow.chromeToolbarIdentifier else { return false }
+        return window.title != "Welcome"
+    }
 }
 
 extension NSWindow {
     /// Moves a document window that has just opened to its place and
-    /// records it as a document window. A window opened as a tab or in full
-    /// screen stays where the system put it.
-    func placeAsNewDocumentWindow() {
+    /// records it as a document window. `window.remember` chooses the
+    /// saved frame: the app's, this file's, or none. A window opened as
+    /// a tab or in full screen stays where the system put it. Launch
+    /// restoration is left alone: `isEnabled` is still off then.
+    func placeAsNewDocumentWindow(fileURL: URL? = nil) {
         let windows = NewWindowPlacement.documentWindows
         windows.add(self)
         guard NewWindowPlacement.isEnabled, !styleMask.contains(.fullScreen),
               (tabbedWindows?.count ?? 0) <= 1 else { return }
         let front = NSApp.orderedWindows.first { other in
-            other !== self && windows.contains(other) && other.isVisible && !other.isMiniaturized
+            other !== self && other.isVisible && !other.isMiniaturized
                 && !other.styleMask.contains(.fullScreen)
+                && NewWindowPlacement.isOpenDocumentWindow(other, registered: windows)
+        }
+        switch ConfigurationStore.shared.current.windowRemember {
+        case .off:
+            break
+        case .file:
+            if let fileURL, restoreSavedFrame(for: fileURL) { return }
+        case .app:
+            // Another document window is already up: cascade from it, as
+            // before. The remembered frame is for the next solitary open.
+            if front == nil, restoreAppFrame() { return }
         }
         guard let visible = (front?.screen ?? screen ?? NSScreen.main)?.visibleFrame else { return }
         let placed = NewWindowPlacement.frame(size: frame.size, cascadingFrom: front?.frame, in: visible)
         setFrame(placed, display: false)
+    }
+
+    /// Puts the window on the frame saved for `fileURL`, clamped to a
+    /// screen that is still attached. False when nothing is saved.
+    @discardableResult
+    func restoreSavedFrame(for fileURL: URL) -> Bool {
+        restore(WindowFrameStore.load(for: fileURL))
+    }
+
+    /// Puts the window on the app-wide saved frame, clamped the same way.
+    @discardableResult
+    func restoreAppFrame() -> Bool {
+        restore(WindowFrameStore.loadApp())
+    }
+
+    @discardableResult
+    private func restore(_ record: WindowFrameStore.Record?) -> Bool {
+        guard let record else { return false }
+        let screens = WindowFrameStore.screensFromAppKit()
+        let fallback = (screen ?? NSScreen.main)?.visibleFrame
+            ?? screens.first?.visible
+            ?? record.frame
+        let placed = WindowFrameStore.clamped(
+            record.frame, screens: screens, preferredScreenID: record.screenID, fallback: fallback
+        )
+        setFrame(placed, display: false)
+        return true
     }
 }

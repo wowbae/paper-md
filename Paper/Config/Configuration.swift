@@ -44,6 +44,13 @@ struct Configuration: Equatable, Sendable {
     /// last size after that.
     var windowWidth: Double = 1400
     var windowHeight: Double = 876
+    /// How a document window's place and size are remembered.
+    /// `app` (default): one frame for the app. `file`: one frame per file.
+    /// `off`: no remembered frame; new windows cascade as upstream did.
+    var windowRemember: WindowRemember = .app
+    /// Quit when the last window closes. Off leaves the app running, as a
+    /// DocumentGroup app does, so a Dock click can bring Welcome back.
+    var quitOnLastWindowClose: Bool = true
     /// The body type's size on an exported or printed page, and the
     /// text's distance from every page edge, both in points. The page is
     /// laid out fresh at that size; the window's zoom plays no part.
@@ -244,10 +251,21 @@ struct Configuration: Equatable, Sendable {
     # tune any of them. Settings can save the current colours as a theme.
     theme = enso
 
-    # Size of new windows in points. Each window remembers its own size
-    # after that.
+    # Size of new windows in points. Used when no remembered frame applies.
     window.width = 1400
     window.height = 876
+
+    # Remember a document window's place and size: app (one frame for
+    # Paper, the default), file (one frame per file), or off (cascade
+    # only). A remembered frame is clamped onto a screen that is still
+    # attached. With app, a new window uses that frame when no other
+    # document window is open, and cascades from the front window when
+    # one is.
+    window.remember = app
+
+    # Quit when the last window closes. Off keeps Paper running with no
+    # windows, as a document app otherwise does.
+    app.quitOnLastWindowClose = on
 
     # Exported and printed pages (⇧⌘E, ⌘P): the body type's size and the
     # text's distance from every page edge, in points. Lines wrap to the
@@ -412,6 +430,10 @@ struct Configuration: Equatable, Sendable {
             windowWidth = Self.number(value, in: Self.windowWidthRange) ?? windowWidth
         case "window.height":
             windowHeight = Self.number(value, in: Self.windowHeightRange) ?? windowHeight
+        case "window.remember":
+            windowRemember = WindowRemember(rawValue: value.trimmingCharacters(in: .whitespaces).lowercased()) ?? windowRemember
+        case "app.quitonlastwindowclose":
+            quitOnLastWindowClose = Self.flag(value) ?? quitOnLastWindowClose
         case "print.font.size":
             printFontSize = Self.number(value, in: Self.printFontSizeRange) ?? printFontSize
         case "print.margin":
@@ -465,6 +487,8 @@ struct Configuration: Equatable, Sendable {
             ("theme", theme),
             ("window.width", Self.format(windowWidth)),
             ("window.height", Self.format(windowHeight)),
+            ("window.remember", windowRemember.rawValue),
+            ("app.quitOnLastWindowClose", quitOnLastWindowClose ? "on" : "off"),
             ("print.font.size", Self.format(printFontSize)),
             ("print.margin", Self.format(printMargin)),
             ("print.style", printStyle),
@@ -489,18 +513,21 @@ struct Configuration: Equatable, Sendable {
     /// order, and unknown keys. Keys already present are updated in place;
     /// missing keys are appended.
     func merged(into text: String) -> String {
-        var remaining = Dictionary(uniqueKeysWithValues: entries.map { ($0.key, $0.value) })
+        var remaining = Dictionary(uniqueKeysWithValues: entries.map { ($0.key.lowercased(), $0) })
         var lines = text.components(separatedBy: "\n")
         for index in lines.indices {
             let line = lines[index].trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#"), let separator = line.firstIndex(of: "=") else { continue }
-            let key = line[..<separator].trimmingCharacters(in: .whitespaces).lowercased()
-            guard let value = remaining.removeValue(forKey: key) else { continue }
-            lines[index] = value.isEmpty ? "\(key) =" : "\(key) = \(value)"
+            let written = line[..<separator].trimmingCharacters(in: .whitespaces)
+            let key = written.lowercased()
+            guard let entry = remaining.removeValue(forKey: key) else { continue }
+            // Keep the key as the file wrote it: `app.quitOnLastWindowClose`
+            // must not be rewritten to lowercase on every Settings save.
+            lines[index] = entry.value.isEmpty ? "\(written) =" : "\(written) = \(entry.value)"
         }
         if !remaining.isEmpty {
             if let last = lines.last, !last.isEmpty { lines.append("") }
-            for entry in entries where remaining[entry.key] != nil {
+            for entry in entries where remaining[entry.key.lowercased()] != nil {
                 lines.append(entry.value.isEmpty ? "\(entry.key) =" : "\(entry.key) = \(entry.value)")
             }
             lines.append("")
@@ -542,6 +569,13 @@ struct Configuration: Equatable, Sendable {
         guard let parsed = Double(value), parsed.isFinite else { return nil }
         return min(max(parsed, range.lowerBound), range.upperBound)
     }
+}
+
+/// How Paper remembers a document window's frame.
+enum WindowRemember: String, CaseIterable, Sendable, Identifiable {
+    case app, file, off
+
+    var id: String { rawValue }
 }
 
 /// How a table's header row is set: a step heavier than the body, in

@@ -1,0 +1,56 @@
+# Builds an unsigned (ad-hoc signed) Release of the Paper macOS scheme and
+# uploads a DMG. No repository secrets: the owner can download the artifact
+# without installing Xcode. The signed, notarized Release workflow is
+# separate and still runs only on version tags.
+name: Build unsigned
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One in-flight build per branch: a newer push replaces a job still
+# waiting for a hosted macOS runner.
+concurrency:
+  group: build-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen cmake
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Test
+        run: |
+          set -eu
+          xcodebuild test -project Paper.xcodeproj -scheme Paper \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/dd-test \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES
+
+      - name: Build, ad-hoc sign, and package
+        run: |
+          set -eu
+          VERSION="$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+          scripts/make-dmg.sh "$VERSION"
+          cp "dist/Paper-${VERSION}.dmg" dist/Paper-unsigned.dmg
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paper-unsigned
+          path: dist/Paper-unsigned.dmg
+          if-no-files-found: error

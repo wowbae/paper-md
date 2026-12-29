@@ -6,17 +6,33 @@ import SwiftUI
 /// and does not depend on the window existing when the view is created. The
 /// first time, it also puts a new document window in its opening place.
 struct WindowConfigurator: NSViewRepresentable {
+    /// The document's file, so a saved frame can be restored; nil until
+    /// the first save.
+    var fileURL: URL? = nil
+
     func makeNSView(context: Context) -> HostView {
         HostView(frame: .zero)
     }
 
     func updateNSView(_ view: HostView, context: Context) {
+        view.fileURL = fileURL
         view.configureWindow()
     }
 
     final class HostView: NSView {
         /// Whether this view's window has been put in its opening place.
         private var placed = false
+        /// Off until the opening place has settled, so the cascade or the
+        /// restored frame is not written back as the user's remembered frame.
+        private var acceptingFrameSaves = false
+        /// The file whose frame this window writes; nil for an untitled
+        /// document, which keeps the cascade and is not remembered.
+        var fileURL: URL? {
+            didSet {
+                if fileURL != oldValue { fileURLDidChange(from: oldValue) }
+            }
+        }
+        private var frameObservers: [NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -28,8 +44,62 @@ struct WindowConfigurator: NSViewRepresentable {
             window.applyPaperChrome(minSize: NSSize(width: 640, height: 520))
             if !placed {
                 placed = true
-                window.placeAsNewDocumentWindow()
+                observeFrame(of: window)
+                // SwiftUI places the window after the host view attaches;
+                // waiting a turn lets Paper's cascade or restored frame win.
+                DispatchQueue.main.async { [weak self, weak window] in
+                    window?.placeAsNewDocumentWindow(fileURL: self?.fileURL)
+                    self?.acceptingFrameSaves = true
+                }
             }
+        }
+
+        /// Save As gives an untitled window a file: in per-file mode,
+        /// restore that file's frame if it has one, and start writing
+        /// moves under the new key. App-wide mode keeps the frame the
+        /// window already has.
+        private func fileURLDidChange(from previous: URL?) {
+            guard placed, let window else { return }
+            guard ConfigurationStore.shared.current.windowRemember == .file else { return }
+            if previous == nil, let fileURL, NewWindowPlacement.isEnabled,
+               !window.styleMask.contains(.fullScreen),
+               (window.tabbedWindows?.count ?? 0) <= 1 {
+                window.restoreSavedFrame(for: fileURL)
+            }
+        }
+
+        private func observeFrame(of window: NSWindow) {
+            frameObservers.forEach(NotificationCenter.default.removeObserver)
+            let center = NotificationCenter.default
+            let save: (Notification) -> Void = { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveFrame() }
+            }
+            frameObservers = [
+                center.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main, using: save),
+                center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main, using: save),
+                center.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: save),
+                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main, using: save),
+            ]
+        }
+
+        private func saveFrame() {
+            guard acceptingFrameSaves, let window else { return }
+            guard !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
+            let screenID = WindowFrameStore.screenID(of: window.screen)
+            switch ConfigurationStore.shared.current.windowRemember {
+            case .off:
+                return
+            case .app:
+                WindowFrameStore.saveApp(window.frame, screenID: screenID)
+            case .file:
+                guard let fileURL else { return }
+                WindowFrameStore.save(window.frame, screenID: screenID, for: fileURL)
+            }
+        }
+
+        /// `frameObservers` is MainActor-isolated; a plain deinit cannot read it.
+        isolated deinit {
+            frameObservers.forEach(NotificationCenter.default.removeObserver)
         }
     }
 }
