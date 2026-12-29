@@ -38,7 +38,7 @@ struct OutlineJumpTests {
         textView.syntaxStyler.apply(to: textView)
         scrollView.documentView = textView
         scrollView.hasVerticalScroller = true
-        scrollView.scrollerStyle = .legacy
+        PaperScroller.apply(to: scrollView)
         scrollView.automaticallyAdjustsContentInsets = false
         window.contentView!.addSubview(scrollView)
         return (window, scrollView, textView)

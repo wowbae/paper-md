@@ -39,13 +39,16 @@ enum NewWindowPlacement {
 
 extension NSWindow {
     /// Moves a document window that has just opened to its place and
-    /// records it as a document window. A window opened as a tab or in full
-    /// screen stays where the system put it.
-    func placeAsNewDocumentWindow() {
+    /// records it as a document window. A saved frame for `fileURL` wins;
+    /// otherwise the cascade. A window opened as a tab or in full
+    /// screen stays where the system put it. Launch restoration is left
+    /// alone: `isEnabled` is still off then.
+    func placeAsNewDocumentWindow(fileURL: URL? = nil) {
         let windows = NewWindowPlacement.documentWindows
         windows.add(self)
         guard NewWindowPlacement.isEnabled, !styleMask.contains(.fullScreen),
               (tabbedWindows?.count ?? 0) <= 1 else { return }
+        if let fileURL, restoreSavedFrame(for: fileURL) { return }
         let front = NSApp.orderedWindows.first { other in
             other !== self && windows.contains(other) && other.isVisible && !other.isMiniaturized
                 && !other.styleMask.contains(.fullScreen)
@@ -53,5 +56,21 @@ extension NSWindow {
         guard let visible = (front?.screen ?? screen ?? NSScreen.main)?.visibleFrame else { return }
         let placed = NewWindowPlacement.frame(size: frame.size, cascadingFrom: front?.frame, in: visible)
         setFrame(placed, display: false)
+    }
+
+    /// Puts the window on the frame saved for `fileURL`, clamped to a
+    /// screen that is still attached. False when nothing is saved.
+    @discardableResult
+    func restoreSavedFrame(for fileURL: URL) -> Bool {
+        guard let record = WindowFrameStore.load(for: fileURL) else { return false }
+        let screens = WindowFrameStore.screensFromAppKit()
+        let fallback = (screen ?? NSScreen.main)?.visibleFrame
+            ?? screens.first?.visible
+            ?? record.frame
+        let placed = WindowFrameStore.clamped(
+            record.frame, screens: screens, preferredScreenID: record.screenID, fallback: fallback
+        )
+        setFrame(placed, display: false)
+        return true
     }
 }

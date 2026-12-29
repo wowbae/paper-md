@@ -18,13 +18,28 @@ final class PaperScrollView: NSScrollView {
 
     private var textView: NSTextView? { documentView as? NSTextView }
 
-    /// The wide scroller with a track under it, kept whatever the input
-    /// device. AppKit re-applies the system's preferred style to every
-    /// scroll view when a mouse comes or goes, through this same setter,
-    /// so the choice is made here rather than once at setup.
+    /// Overlay, kept whatever the input device. AppKit re-applies the
+    /// system's preferred style to every scroll view when a mouse comes
+    /// or goes, through this same setter, so the choice is made here
+    /// rather than once at setup.
     override var scrollerStyle: NSScroller.Style {
         get { super.scrollerStyle }
-        set { super.scrollerStyle = .legacy }
+        set { super.scrollerStyle = .overlay }
+    }
+
+    override func tile() {
+        super.tile()
+        // After AppKit has placed the scroller: it rebuilds the bar here
+        // when the preferred style changes.
+        PaperScroller.apply(to: self)
+        pill?.place()
+        PaperScrollerFade.fade(for: self)?.refreshTracking()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        PaperScroller.apply(to: self)
+        PaperScrollerFade.fade(for: self)?.reveal()
     }
 
     // MARK: - Actions (Edit ▸ Find)
@@ -54,10 +69,6 @@ final class PaperScrollView: NSScrollView {
         didSet { pill?.restyle() }
     }
 
-    override func tile() {
-        super.tile()
-        pill?.place()
-    }
 
     // MARK: - The pill
 

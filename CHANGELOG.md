@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The scroller is a thin overlay knob in the theme's ink, with no track. It floats over the page and does not take a column of width. It shows when a window opens, while the page scrolls, and while the pointer rests near the right edge; two seconds after the last of those it fades out. A mouse or a trackpad no longer brings back the wide bar.
+- A document window remembers its place and size by the file it shows, including after a relaunch. A frame that would open off every attached screen is moved onto one that is still there. A file with no saved frame still cascades from the front window. Tabs, full screen, and the frames the system restores at launch are unchanged. The caret and the scroll position in the text are not saved.
+- Pushing any branch of this fork builds an unsigned Paper.app on a macOS runner and uploads `Paper-unsigned.dmg` as a workflow artifact. No signing secrets are required.
+
 ## 0.10.0 — 2026.12.13
 
 - On iPhone and iPad, open the library menu to clone an HTTPS Git repository or choose a folder that already contains a checkout. Paper shows the repository name, branch, recent commits and changes. You can edit offline and sync manually. If both sides have new commits, Paper pauses for resolution.

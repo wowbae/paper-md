@@ -28,11 +28,10 @@ struct MarkdownEditor: NSViewRepresentable {
         scrollView.backgroundColor = Appearance.canvas
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .legacy
+        PaperScroller.apply(to: scrollView)
         // Under the full-size content view AppKit would inset the content
         // and the scroller by the title area; the text view carries that
-        // band in its top margin instead, so the track runs corner to
+        // band in its top margin instead, so the knob runs corner to
         // corner and the top of the document is scroll position zero (#61).
         scrollView.automaticallyAdjustsContentInsets = false
 

@@ -1,6 +1,6 @@
 # Paper — Architecture
 
-Last updated: `2026.11.23`
+Last updated: `2026.12.29`
 
 > Paper is a native macOS editor for ordinary UTF-8 Markdown files. The file is the only persistent document state. Rendering, configuration, and window state remain outside it.
 
@@ -19,6 +19,8 @@ Last updated: `2026.11.23`
 | `ConfigurationStore` | Load, write, and watch user settings and presets |
 | `Appearance` | Resolve configuration into fonts, spacing, and colours |
 | `Outline`, `OutlineModel`, `OutlineColumn` | List the headings beside the page, follow the scroll, and jump on click |
+| `PaperScroller` | Draw the overlay knob and fade it after scrolling stops |
+| `WindowFrameStore` | Remember a document window's frame by file, outside the Markdown |
 
 SwiftUI owns application composition. AppKit and TextKit 1 own the writing surface. The boundary between them is `MarkdownEditor`, an `NSViewRepresentable` that synchronizes plain text and the document URL.
 

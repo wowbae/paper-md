@@ -26,8 +26,9 @@ struct OutlineColumn: View {
     /// And at most this, so a very wide window does not strand it.
     nonisolated static let maximumGap: CGFloat = 120
     /// The least room kept between the column and the window's right
-    /// edge: 24 pt past the 15 pt scroller.
-    nonisolated static let minimumTrailing: CGFloat = 39
+    /// edge. The overlay knob floats over the page and takes no width,
+    /// so this is the gap alone.
+    nonisolated static let minimumTrailing: CGFloat = 24
     nonisolated static let bottom: CGFloat = 32
     nonisolated static let labelSize: CGFloat = 11
     /// Below the "Outline" label, before the first entry.

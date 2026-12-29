@@ -121,7 +121,7 @@ private struct DocumentView: View {
     var body: some View {
         MarkdownEditor(text: $document.text, fileURL: fileURL, outline: outline)
             .background(Color(nsColor: Appearance.canvas))
-            .background(WindowConfigurator())
+            .background(WindowConfigurator(fileURL: fileURL))
             .overlay(alignment: .topLeading) { FileBadge(fileURL: fileURL) }
             .overlay(alignment: .topTrailing) { ZoomBadge(fileURL: fileURL) }
             // The headings, beside the page, while this window shows them.

@@ -37,6 +37,10 @@ In the file a highlight is HTML's `<mark>`: `<mark>text</mark>` for yellow, and 
 
 The window has no title bar. Rest the pointer in the top-left corner and a pill shows the file's name, with the full path as its tooltip; click it to copy the path or the name, or to show the file in Finder.
 
+The scroller is a thin overlay knob: it shows when the window opens and while the page scrolls, then fades out. Rest the pointer near the right edge to bring it back and drag it. Moving or resizing a window is remembered for that file, including after a relaunch.
+
+`window.width` and `window.height` in the config file still set the size of a window whose file has no saved frame.
+
 ## Outline
 
 View ▸ Show Outline (⌥Tab) lists the document's headings under the word Outline, in a column beside the page, indented by level, its first entry level with the page's first line. It stays put while the text scrolls; click a heading and the page glides to it, with the caret at its start (it jumps at once when Reduce Motion is on). The outline is set in the system sans in soft tones of the text's ink; the heading of the section you are reading is a shade darker. Headings in code blocks and comments are left out. ⌥Tab shows or hides it in the front window only, and nothing is saved. Whether new documents open with it shown is a setting: `outline = on` in the config file, or Settings ▸ Window ▸ Show outline in new documents; changing it leaves open windows as they are. The column hides while a window is too narrow to fit it beside the text, so the text never moves. With the outline taking ⌥Tab, that key no longer types a literal tab.
