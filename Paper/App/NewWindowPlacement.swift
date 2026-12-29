@@ -35,6 +35,17 @@ enum NewWindowPlacement {
     /// The document windows, held weakly. SwiftUI's documents do not list
     /// their windows in `windowControllers`, so Paper keeps its own record.
     @MainActor static let documentWindows = NSHashTable<NSWindow>.weakObjects()
+
+    /// A document window already on screen. The hash table is the record
+    /// Paper keeps; the chrome toolbar catches a window SwiftUI has shown
+    /// before its host view registered it. Welcome uses the same chrome
+    /// and is not a document.
+    @MainActor
+    static func isOpenDocumentWindow(_ window: NSWindow, registered: NSHashTable<NSWindow>) -> Bool {
+        if registered.contains(window) { return true }
+        guard window.toolbar?.identifier == NSWindow.chromeToolbarIdentifier else { return false }
+        return window.title != "Welcome"
+    }
 }
 
 extension NSWindow {
@@ -49,8 +60,9 @@ extension NSWindow {
         guard NewWindowPlacement.isEnabled, !styleMask.contains(.fullScreen),
               (tabbedWindows?.count ?? 0) <= 1 else { return }
         let front = NSApp.orderedWindows.first { other in
-            other !== self && windows.contains(other) && other.isVisible && !other.isMiniaturized
+            other !== self && other.isVisible && !other.isMiniaturized
                 && !other.styleMask.contains(.fullScreen)
+                && NewWindowPlacement.isOpenDocumentWindow(other, registered: windows)
         }
         switch ConfigurationStore.shared.current.windowRemember {
         case .off:

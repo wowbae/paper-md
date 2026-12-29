@@ -22,6 +22,9 @@ struct WindowConfigurator: NSViewRepresentable {
     final class HostView: NSView {
         /// Whether this view's window has been put in its opening place.
         private var placed = false
+        /// Off until the opening place has settled, so the cascade or the
+        /// restored frame is not written back as the user's remembered frame.
+        private var acceptingFrameSaves = false
         /// The file whose frame this window writes; nil for an untitled
         /// document, which keeps the cascade and is not remembered.
         var fileURL: URL? {
@@ -43,6 +46,9 @@ struct WindowConfigurator: NSViewRepresentable {
                 placed = true
                 window.placeAsNewDocumentWindow(fileURL: fileURL)
                 observeFrame(of: window)
+                DispatchQueue.main.async { [weak self] in
+                    self?.acceptingFrameSaves = true
+                }
             }
         }
 
@@ -75,7 +81,7 @@ struct WindowConfigurator: NSViewRepresentable {
         }
 
         private func saveFrame() {
-            guard let window else { return }
+            guard acceptingFrameSaves, let window else { return }
             guard !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
             let screenID = WindowFrameStore.screenID(of: window.screen)
             switch ConfigurationStore.shared.current.windowRemember {
