@@ -1,0 +1,17 @@
+# Temporary: see whether this fork can acquire any GitHub-hosted runner.
+name: Runner diagnostic
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe the runner
+        run: |
+          echo "runner acquired"
+          uname -a
