@@ -44,9 +44,11 @@ struct WindowConfigurator: NSViewRepresentable {
             window.applyPaperChrome(minSize: NSSize(width: 640, height: 520))
             if !placed {
                 placed = true
-                window.placeAsNewDocumentWindow(fileURL: fileURL)
                 observeFrame(of: window)
-                DispatchQueue.main.async { [weak self] in
+                // SwiftUI places the window after the host view attaches;
+                // waiting a turn lets Paper's cascade or restored frame win.
+                DispatchQueue.main.async { [weak self, weak window] in
+                    window?.placeAsNewDocumentWindow(fileURL: self?.fileURL)
                     self?.acceptingFrameSaves = true
                 }
             }
