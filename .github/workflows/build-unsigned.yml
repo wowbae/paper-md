@@ -19,12 +19,15 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macos-15 arm64 hosted runners were not acquiring jobs (capacity).
+    # macos-26 is the current arm64 image with Xcode 26; the app still
+    # targets macOS 15 via the project's deployment target.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)"
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)"
 
       - name: Install XcodeGen
         run: brew install xcodegen cmake
